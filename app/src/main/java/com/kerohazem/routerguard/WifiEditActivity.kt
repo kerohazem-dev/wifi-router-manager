@@ -31,7 +31,7 @@ class WifiEditActivity : Activity() {
     private var wr: JSONObject = JSONObject()
     private var finished = false
     private var loadTries = 0
-    private var scheme = "http"
+    private var scheme = "https"
     private var hostName = "192.168.1.1"
     private var gotAny = false
     private lateinit var dbg: TextView
@@ -64,9 +64,10 @@ class WifiEditActivity : Activity() {
                 override fun onPageFinished(v: WebView, url: String?) { if (!finished) inject() }
                 override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
                     if (!r.isForMainFrame || finished) return
-                    if (loadTries < 3) {
+                    dbg.text = "خطأ تحميل: " + e.description + " (" + scheme + ") محاولة " + (loadTries + 1)
+                    if (loadTries < 5) {
                         loadTries++
-                        if (loadTries == 2) scheme = if (scheme == "http") "https" else "http"
+                        scheme = if (scheme == "http") "https" else "http"
                         v.postDelayed({ if (!finished) v.loadUrl("${'$'}scheme://${'$'}hostName/") }, 800)
                     } else fail("تعذر فتح صفحة الراوتر (" + e.description + "). اتأكد إنك على واي فاي الراوتر.")
                 }
@@ -79,7 +80,7 @@ class WifiEditActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(col); setBackgroundColor(Ui.bg) })
         Session.bindWifi(this)
         hostName = Session.prefs(this).getString("host", "192.168.1.1") ?: "192.168.1.1"
-        web.loadUrl("http://${'$'}hostName/")
+        web.loadUrl("${'$'}scheme://${'$'}hostName/")
         web.postDelayed({ if (!finished && mode == "read" && radios.length() == 0 && !gotAny) fail("الراوتر مردش. شوف الرسالة اللي تحت وابعتلي صورة.") }, 45000)
     }
 
