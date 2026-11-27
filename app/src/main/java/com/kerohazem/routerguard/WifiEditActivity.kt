@@ -30,6 +30,11 @@ class WifiEditActivity : Activity() {
     private var target = "0"
     private var wr: JSONObject = JSONObject()
     private var finished = false
+    private var loadTries = 0
+    private var scheme = "http"
+    private var hostName = "192.168.1.1"
+    private var gotAny = false
+    private lateinit var dbg: TextView
 
     private lateinit var ssidIn: EditText
     private lateinit var passIn: EditText
@@ -52,20 +57,30 @@ class WifiEditActivity : Activity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+            settings.userAgentString = "Mozilla/5.0 (X11; U; Linux i686; en-US; rv:1.9.0.4) Gecko/20100101 Firefox/4.0"
             addJavascriptInterface(Bridge(), "KR")
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(v: WebView, url: String?) { if (!finished) inject() }
                 override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-                    if (r.isForMainFrame) fail("تعذر فتح صفحة الراوتر. اتأكد إنك على واي فاي الراوتر.")
+                    if (!r.isForMainFrame || finished) return
+                    if (loadTries < 3) {
+                        loadTries++
+                        if (loadTries == 2) scheme = if (scheme == "http") "https" else "http"
+                        v.postDelayed({ if (!finished) v.loadUrl("${'$'}scheme://${'$'}hostName/") }, 800)
+                    } else fail("تعذر فتح صفحة الراوتر (" + e.description + "). اتأكد إنك على واي فاي الراوتر.")
                 }
+                @SuppressLint("WebViewClientOnReceivedSslError")
+                override fun onReceivedSslError(v: WebView, h: android.webkit.SslErrorHandler, e: android.net.http.SslError) { h.proceed() }
             }
-            layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 2), Ui.dp(c, 2))
         }
-        col.addView(web)
+        dbg = Ui.text(this, "", 11f, color = Ui.grey).apply { setPadding(0, Ui.dp(c, 8), 0, 0) }
+        col.addView(dbg)
         setContentView(ScrollView(this).apply { addView(col); setBackgroundColor(Ui.bg) })
         Session.bindWifi(this)
-        val host = Session.prefs(this).getString("host", "192.168.1.1") ?: "192.168.1.1"
-        web.loadUrl("http://$host/")
+        hostName = Session.prefs(this).getString("host", "192.168.1.1") ?: "192.168.1.1"
+        web.loadUrl("http://${'$'}hostName/")
+        web.postDelayed({ if (!finished && mode == "read" && radios.length() == 0 && !gotAny) fail("الراوتر مردش. شوف الرسالة اللي تحت وابعتلي صورة.") }, 45000)
     }
 
     override fun onDestroy() {
@@ -84,7 +99,7 @@ class WifiEditActivity : Activity() {
         val p = Session.prefs(this)
         val params = JSONObject().put("mode", mode).put("id", target).put("user", p.getString("user", "") ?: "").put("pass", p.getString("pass", "") ?: "")
             .put("ssid", wr.optString("ssid")).put("password", wr.optString("password")).put("hidden", wr.optBoolean("hidden")).put("max", wr.optString("max"))
-            .put("timeout", if (mode == "post") 20000 else 70000)
+            .put("timeout", if (mode == "post") 20000 else 40000)
         web.evaluateJavascript("(function(P){" + JS + "})(" + params.toString() + ");", null)
     }
 
@@ -93,16 +108,19 @@ class WifiEditActivity : Activity() {
         fun cb(s: String) {
             val o = try { JSONObject(s) } catch (_: Exception) { return }
             runOnUiThread {
+                gotAny = true
                 when (o.optString("r")) {
+                    "hb" -> { dbg.text = o.optString("d"); return@runOnUiThread }
                     "logging_in" -> status.text = "تسجيل الدخول للراوتر..."
-                    "nav" -> status.text = "فتح صفحة الواي فاي..."
+                    "nav", "wait" -> status.text = "فتح صفحة الواي فاي..."
                     "read" -> { radios = o.optJSONArray("radios") ?: JSONArray(); showForm(0) }
                     "apply_clicked" -> { mode = "post"; status.text = "اتبعت الأمر للراوتر... استنى" }
                     "applied" -> done("تم الحفظ. لو الواي فاي فصل منك، اتصل بالاسم/الباسورد الجديد.")
                     "applied_unconfirmed" -> done("الأمر اتبعت للراوتر. لو الواي فاي فصل منك فغالبا اتطبق، اتصل بالاسم/الباسورد الجديد وراجع.")
                     "bad_login" -> fail("بيانات دخول الراوتر غلط. ارجع سجّل دخول من الشاشة الرئيسية.")
                     "busy" -> fail("الراوتر بيقول فيه مستخدم تاني داخل. استنى دقيقة وجرب تاني.")
-                    "timeout" -> fail("الراوتر اتأخر أو الصفحة مختلفة عن المتوقع (" + o.optString("phase") + "). مفيش حاجة اتغيرت.")
+                    "retry" -> fail("الراوتر طالب تستنى " + o.optInt("sec") + " ثانية قبل محاولة دخول تانية.")
+                    "timeout" -> fail("الراوتر اتأخر أو الصفحة مختلفة عن المتوقع. مفيش حاجة اتغيرت.")
                 }
             }
         }
@@ -163,7 +181,7 @@ class WifiEditActivity : Activity() {
     companion object {
         private val JS = """
 if (window.__krT) clearInterval(window.__krT);
-var t0 = Date.now(), err = '', phase = '', queue = null, qi = 0, out = [], applied = false, at = 0, tries = 0;
+var t0 = Date.now(), lastHb = 0, lastClick = 0, err = '', phase = '', queue = null, qi = 0, out = [], applied = false, at = 0, tries = 0;
 function g(i) { return document.getElementById(i); }
 function say(o) { try { KR.cb(JSON.stringify(o)); } catch (e) {} }
 function done(o) { clearInterval(window.__krT); say(o); }
@@ -184,6 +202,13 @@ function openRadio(i) {
 function step() {
   if (Date.now() - t0 > P.timeout) { done({r: 'timeout', phase: phase, err: err}); return; }
   var html = document.documentElement.innerHTML;
+  if (Date.now() - lastHb > 2000) {
+    lastHb = Date.now();
+    var le0 = g('login_error_span'), tw = g('login_error_waittime');
+    say({r: 'hb', d: 'phase=' + phase + ' t=' + Math.round((Date.now() - t0) / 1000) + 's login=' + (g('Frm_Username') ? 1 : 0) + ' home=' + ((g('homeWrapper') || g('WANUrl')) ? 1 : 0) + ' nav=' + (g('mainNavigator') ? 1 : 0) + ' wlan=' + (g('WLANSSIDConf_container') ? 1 : 0) + ' err=' + (le0 ? le0.innerText.slice(0, 40) : '') + ' wait=' + (tw ? tw.value : '') + ' title=' + document.title.slice(0, 30)});
+  }
+  var tw2 = g('login_error_waittime');
+  if (tw2 && parseInt(tw2.value) > 1) { done({r: 'retry', sec: parseInt(tw2.value)}); return; }
   if (html.indexOf('Another user has logged in') >= 0) { done({r: 'busy'}); return; }
   var cl = g('confirmLayer');
   if (P.mode === 'post') {
@@ -193,10 +218,13 @@ function step() {
     return;
   }
   var u = g('Frm_Username');
-  if (u && !g('homeWrapper')) {
+  if ((u || g('login_error_span')) && !g('homeWrapper') && !g('WANUrl')) {
+    if (!u) { phase = 'login-wait'; return; }
     var le = g('login_error_span');
     if (tries > 0 && le && /error\./.test(le.innerText)) { done({r: 'bad_login'}); return; }
-    if (tries >= 2) { done({r: 'bad_login'}); return; }
+    if (tries >= 3) { done({r: 'bad_login'}); return; }
+    if (Date.now() - lastClick < 6000) return;
+    lastClick = Date.now();
     phase = 'login'; tries++; say({r: 'logging_in'});
     u.value = P.user; g('Frm_Password').value = P.pass;
     var b = g('LoginId') || g('loginBtn'); if (b) b.click();
@@ -248,7 +276,7 @@ function step() {
     if (ap) { say({r: 'apply_clicked'}); ap.click(); applied = true; clearInterval(window.__krT); }
   }
 }
-window.__krT = setInterval(function () { try { step(); } catch (e) { err = String(e); } }, 1000);
+window.__krT = setInterval(function () { try { step(); } catch (e) { err = String(e); } }, 500);
 """
     }
 }
