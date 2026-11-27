@@ -81,6 +81,21 @@ object Session {
         return t.replace(Regex("[ \\t]+"), " ").replace(Regex("\\n\\s*\\n+"), "\n")
     }
 
+    /** Keeps the useful part: the logged-in home page keeps long JSON/menu lines + tail, view pages skip the shared jQuery boilerplate. */
+    fun shrink(path: String, body: String): String {
+        if (body.contains("404 Not Found")) return "404"
+        if (path == "/") {
+            val keep = body.lines().filter { it.length > 1500 || Regex("menu|Menu3|_tag|MenuTree|\"id\"").containsMatchIn(it) && it.length > 60 }
+            return (keep.joinToString("\n") { it.take(20000) } + "\n--- tail ---\n" + body.takeLast(12000)).take(60000)
+        }
+        if (path.contains("_type=menuView")) {
+            val i = body.indexOf("</script>")
+            val rest = if (i in 0..9000) body.substring(i + 9) else body
+            return rest.take(30000)
+        }
+        return body.take(10000)
+    }
+
     fun diagnostics(c: Context): String {
         val (h, a) = ensure(c)
         val sb = StringBuilder("Kero Router diagnostics\nadapter=${a.id}\n")
@@ -88,7 +103,7 @@ object Session {
             sb.append("\n===== ").append(p.replace(Regex("&_=\\d+"), "")).append(" =====\n")
             try {
                 val r = h.get(p)
-                sb.append("HTTP ").append(r.code).append('\n').append(clean(r.body).take(if (p == "/") 40000 else 10000)).append('\n')
+                sb.append("HTTP ").append(r.code).append('\n').append(shrink(p, clean(r.body))).append('\n')
             } catch (e: Exception) { sb.append("error: ").append(e.message).append('\n') }
         }
         return sb.toString()

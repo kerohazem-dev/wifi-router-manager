@@ -67,3 +67,10 @@ class ZteWifiFeedTest {
         assertEquals(1, l.size); assertEquals("192.168.1.2", l[0].ip); assertEquals("Phone-1", l[0].name)
     }
 }
+
+class ShrinkTest {
+    @Test fun skipsBoilerplate404() {
+        assertEquals("404", Session.shrink("/x", "<title>404 Not Found</title>"))
+        assertTrue(Session.shrink("/?_type=menuView&_tag=a", "<script>x</script>BODY").startsWith("BODY"))
+    }
+}
