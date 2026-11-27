@@ -1,0 +1,87 @@
+package com.kerohazem.routerguard
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.IBinder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+
+/** Checks the router every 30 seconds, counts online time per device and blocks devices whose time is up. */
+class EnforcerService : Service() {
+    private var exec: ScheduledExecutorService? = null
+    private var last = 0L
+
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(1, notification("الحماية شغالة: بتابع الأجهزة كل 30 ثانية"))
+        if (exec == null) {
+            exec = Executors.newSingleThreadScheduledExecutor().also {
+                it.scheduleWithFixedDelay({ safeTick() }, 0, 30, TimeUnit.SECONDS)
+            }
+        }
+        Session.prefs(this).edit().putBoolean("running", true).apply()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        exec?.shutdownNow(); exec = null
+        Session.prefs(this).edit().putBoolean("running", false).apply()
+        super.onDestroy()
+    }
+
+    private fun notification(text: String): Notification {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel("guard", "حارس الراوتر", NotificationManager.IMPORTANCE_LOW))
+        return Notification.Builder(this, "guard")
+            .setContentTitle("حارس الراوتر").setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock).setOngoing(true).build()
+    }
+
+    private fun safeTick() {
+        try { tick() } catch (e: Exception) {
+            Session.lastError = e.message ?: e.javaClass.simpleName
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .notify(1, notification("خطأ: ${Session.lastError}"))
+        }
+    }
+
+    private fun tick() {
+        val now = System.currentTimeMillis()
+        val elapsed = if (last == 0L) 30 else (now - last) / 1000
+        last = now
+        val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now))
+        val store = Session.store(this)
+        val clients = Session.withRouter(this) { h, a -> a.clients(h) }
+        val online = clients.filter { it.online }.map { it.mac }.toSet()
+        val policies = store.all()
+        for (c in clients) {
+            val p = policies.getOrPut(c.mac) { Policy(c.mac) }
+            if (c.ip.isNotEmpty()) p.ip = c.ip
+            if (c.name.isNotEmpty() && p.name.isEmpty()) p.name = c.name
+            p.lastSeen = now
+        }
+        for (p in policies.values.toList()) {
+            val act = Rules.tick(p, now, today, p.mac in online, elapsed)
+            when (act) {
+                Action.BLOCK -> try { Session.withRouter(this) { h, a -> a.block(h, p.mac) }; p.blocked = true } catch (e: Exception) { p.blocked = false; Session.lastError = e.message ?: "" }
+                Action.UNBLOCK -> try { Session.withRouter(this) { h, a -> a.unblock(h, p.mac) }; p.blocked = false } catch (e: Exception) { p.blocked = true; Session.lastError = e.message ?: "" }
+                Action.NONE -> {}
+            }
+        }
+        store.save(policies)
+    }
+
+    companion object {
+        fun start(c: Context) = c.startForegroundService(Intent(c, EnforcerService::class.java))
+        fun stop(c: Context) = c.stopService(Intent(c, EnforcerService::class.java))
+    }
+}

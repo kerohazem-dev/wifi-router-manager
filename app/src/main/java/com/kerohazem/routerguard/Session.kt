@@ -1,0 +1,88 @@
+package com.kerohazem.routerguard
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import com.kerohazem.routerguard.adapters.Adapters
+
+/** Holds the logged-in router connection shared by the UI and the background service. */
+object Session {
+    private var http: Http? = null
+    var adapter: RouterAdapter? = null
+        private set
+    var lastError: String = ""
+
+    fun prefs(c: Context) = c.getSharedPreferences("routerguard", Context.MODE_PRIVATE)
+    fun store(c: Context) = PolicyStore(prefs(c))
+
+    /** Default gateway of the current Wi-Fi, which is the router's admin address. */
+    fun gateway(c: Context): String {
+        val wm = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        @Suppress("DEPRECATION")
+        val g = wm.dhcpInfo?.gateway ?: 0
+        if (g == 0) return "192.168.1.1"
+        return "${g and 0xff}.${g shr 8 and 0xff}.${g shr 16 and 0xff}.${g shr 24 and 0xff}"
+    }
+
+    /** Make sure traffic to the router goes over Wi-Fi even if mobile data is on. */
+    fun bindWifi(c: Context) {
+        val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        @Suppress("DEPRECATION")
+        cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+            ?.let { cm.bindProcessToNetwork(it) }
+    }
+
+    @Synchronized
+    fun connect(c: Context, host: String, user: String, pass: String, adapterId: String) {
+        bindWifi(c)
+        val h = Http("http://$host")
+        val a = if (adapterId == "auto") Adapters.detect(h) else Adapters.byId(adapterId)
+        val fresh = Http("http://$host")
+        a.login(fresh, user, pass)
+        http = fresh
+        adapter = a
+        prefs(c).edit().putString("host", host).putString("user", user).putString("pass", pass)
+            .putString("adapter", a.id).apply()
+    }
+
+    /** Re-login with saved credentials (used by the service after the router session expires). */
+    @Synchronized
+    fun ensure(c: Context): Pair<Http, RouterAdapter> {
+        val p = prefs(c)
+        if (http == null || adapter == null) reconnect(c)
+        return Pair(http!!, adapter!!)
+    }
+
+    @Synchronized
+    fun reconnect(c: Context) {
+        val p = prefs(c)
+        val host = p.getString("host", null) ?: throw RouterException("سجّل دخول الأول")
+        connect(c, host, p.getString("user", "") ?: "", p.getString("pass", "") ?: "", p.getString("adapter", "auto") ?: "auto")
+    }
+
+    fun <T> withRouter(c: Context, f: (Http, RouterAdapter) -> T): T {
+        try {
+            val (h, a) = ensure(c)
+            return f(h, a)
+        } catch (e: Exception) {
+            // Session may have expired: log in again once and retry.
+            reconnect(c)
+            val (h, a) = ensure(c)
+            return f(h, a)
+        }
+    }
+
+    fun diagnostics(c: Context): String {
+        val (h, a) = ensure(c)
+        val sb = StringBuilder("RouterGuard diagnostics\nadapter=${a.id}\n")
+        for (p in a.diagnosticPaths()) {
+            sb.append("\n===== ").append(p).append(" =====\n")
+            try {
+                val r = h.get(p)
+                sb.append("HTTP ").append(r.code).append('\n').append(r.body.take(6000)).append('\n')
+            } catch (e: Exception) { sb.append("error: ").append(e.message).append('\n') }
+        }
+        return sb.toString()
+    }
+}
