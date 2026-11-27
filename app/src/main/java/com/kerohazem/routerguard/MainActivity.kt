@@ -192,6 +192,7 @@ class MainActivity : Activity() {
         if (r.p.dailyLimitMin >= 0) info.append("الحد اليومي: ${r.p.dailyLimitMin} د، استخدم $usedTxt. ")
         else if (r.p.usedSec > 0) info.append("أونلاين النهاردة: $usedTxt. ")
         if (r.p.sessionEnd > System.currentTimeMillis()) info.append("جلسة مؤقتة باقي ${(r.p.sessionEnd - System.currentTimeMillis()) / 60000} د.")
+        if (r.p.unblockAt > System.currentTimeMillis()) info.append("فك حظر تلقائي الساعة " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(r.p.unblockAt)) + ".")
         if (info.isNotEmpty()) col.addView(Ui.text(c, info.toString(), 12f, color = Ui.primary).apply { setPadding(0, Ui.dp(c, 3), 0, 0) })
         card.addView(col)
         card.addView(Ui.chip(c, state.first, state.second))
@@ -251,6 +252,35 @@ class MainActivity : Activity() {
             }.setNegativeButton("لأ", null).show()
         })
         col.addView(rt)
+
+        section(col, "جدولة المراقبة (ساعات الحدود)")
+        val sp = Session.prefs(this)
+        val sc = Ui.cardView(this)
+        val schOn = sp.getBoolean("sch_on", false)
+        sc.addView(Ui.text(this, if (schOn) "الجدولة شغالة: الحدود اليومية بتشتغل في الفترة دي بس" else "الجدولة متوقفة: الحدود شغالة طول اليوم", 14f, true))
+        sc.addView(Ui.text(this, "برا الفترة دي الحدود اليومية بتتوقف (مفيش حظر ولا عد وقت). الجلسات المؤقتة والفك التلقائي بيشتغلوا عادي.", 12f, color = Ui.grey))
+        sc.addView(Ui.tonal(this, if (schOn) "إيقاف الجدولة" else "تفعيل الجدولة") { sp.edit().putBoolean("sch_on", !schOn).apply(); renderSettings() })
+        fun timeBtn(label: String, key: String, def: Int) = Ui.tonal(this, label + ": " + Sched.hm(sp.getInt(key, def))) {
+            val v = sp.getInt(key, def)
+            android.app.TimePickerDialog(this, { _, h, mi -> sp.edit().putInt(key, h * 60 + mi).apply(); renderSettings() }, v / 60, v % 60, true).show()
+        }
+        sc.addView(timeBtn("تشغيل الحدود من", "sch_from", 8 * 60))
+        sc.addView(timeBtn("إيقاف الحدود الساعة", "sch_to", 23 * 60))
+        val days = listOf("السبت" to 7, "الأحد" to 1, "الاثنين" to 2, "الثلاثاء" to 3, "الأربعاء" to 4, "الخميس" to 5, "الجمعة" to 6)
+        val mask = sp.getInt("sch_days", 127)
+        val dayRow = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; layoutParams = Ui.lp(top = 10, c = c) }
+        val dl = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        days.forEach { (nm, d) ->
+            val on = (mask shr (d - 1)) and 1 == 1
+            dl.addView(Ui.text(this, nm, 13f, true, if (on) Color.WHITE else Ui.grey).apply {
+                gravity = Gravity.CENTER; background = if (on) Ui.gradient(c, 16, Ui.primary, Ui.primary2) else Ui.glass(c, 16, Ui.field)
+                setPadding(Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 12), Ui.dp(c, 8))
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(c, 6) }
+                setOnClickListener { sp.edit().putInt("sch_days", mask xor (1 shl (d - 1))).apply(); renderSettings() }
+            })
+        }
+        dayRow.addView(dl); sc.addView(dayRow)
+        col.addView(sc)
 
         section(col, "أدوات متقدمة")
         val adv = Ui.cardView(this)
@@ -323,17 +353,35 @@ class MainActivity : Activity() {
     }
 
     private fun actions(r: Row) {
-        val items = arrayOf("تحديد وقت يومي", "جلسة مؤقتة (وقت محدد)", "فصل / حظر الآن", "فك الحظر", "تسمية الجهاز", "إلغاء الحد والجلسة")
+        val items = arrayOf("تحديد وقت يومي", "جلسة مؤقتة (وقت محدد)", "فصل / حظر الآن", "فك الحظر", "فك الحظر تلقائياً الساعة...", "تسمية الجهاز", "إلغاء الحد والجلسة والفك التلقائي")
         AlertDialog.Builder(this).setTitle(r.p.name.ifEmpty { r.mac }).setItems(items) { _, w ->
             when (w) {
                 0 -> askMinutes("الحد اليومي بالدقائق") { m -> Session.store(this).update(r.mac) { it.dailyLimitMin = m; it.sessionEnd = 0 }; autoStart(); refresh() }
-                1 -> askMinutes("مدة الجلسة بالدقائق") { m -> startSession(r, m) }
+                1 -> askMinutes("مدة الجلسة بالدقائق") { m ->
+                    startSession(r, m)
+                    AlertDialog.Builder(this).setTitle("فك الحظر تلقائياً بعد الجلسة؟").setMessage("تقدر تحدد ساعة يتفك فيها الحظر لوحده بعد ما الجلسة تخلص.")
+                        .setPositiveButton("حدد الساعة") { _, _ -> pickUnblock(r, System.currentTimeMillis() + m * 60000L) }.setNegativeButton("لأ", null).show()
+                }
                 2 -> doRouter(r, true)
                 3 -> doRouter(r, false)
-                4 -> askText("الاسم") { n -> Session.store(this).update(r.mac) { it.name = n }; refresh() }
-                5 -> { Session.store(this).update(r.mac) { it.dailyLimitMin = -1; it.sessionEnd = 0; it.usedSec = 0 }; refresh() }
+                4 -> pickUnblock(r, maxOf(System.currentTimeMillis(), r.p.sessionEnd))
+                5 -> askText("الاسم") { n -> Session.store(this).update(r.mac) { it.name = n }; refresh() }
+                6 -> { Session.store(this).update(r.mac) { it.dailyLimitMin = -1; it.sessionEnd = 0; it.usedSec = 0; it.unblockAt = 0 }; refresh() }
             }
         }.show()
+    }
+
+    /** Next occurrence of the chosen time of day strictly after [after]. */
+    private fun pickUnblock(r: Row, after: Long) {
+        val now = java.util.Calendar.getInstance()
+        android.app.TimePickerDialog(this, { _, h, mi ->
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = after; set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, mi); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+            if (cal.timeInMillis <= after) cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+            Session.store(this).update(r.mac) { it.unblockAt = cal.timeInMillis }
+            autoStart()
+            Ui.toast(this, "هيتفك الحظر تلقائياً الساعة " + Sched.hm(h * 60 + mi) + " (لازم المراقبة تفضل شغالة)")
+            refresh()
+        }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), true).show()
     }
 
     private fun autoStart() { if (!running()) { EnforcerService.start(this); window.decorView.postDelayed({ if (tab <= 1) render() }, 500) } }

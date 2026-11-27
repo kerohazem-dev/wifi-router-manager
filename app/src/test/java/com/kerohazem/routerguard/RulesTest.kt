@@ -26,6 +26,31 @@ class RulesTest {
         assertEquals(Action.UNBLOCK, Rules.tick(p, 0, "20261127", false, 30))
         assertEquals(0L, p.usedSec)
     }
+    @Test fun autoUnblockAtTime() {
+        val p = Policy("AA", day = "20261127", blocked = true, unblockAt = 1000)
+        assertEquals(Action.NONE, Rules.tick(p, 500, "20261127", false, 30))
+        assertEquals(Action.UNBLOCK, Rules.tick(p, 1500, "20261127", false, 30))
+        assertEquals(0L, p.unblockAt)
+        assertFalse(p.blocked)
+    }
+    @Test fun autoUnblockWaitsForSession() {
+        val p = Policy("AA", day = "20261127", sessionEnd = 2000, blocked = false, unblockAt = 1000)
+        assertEquals(Action.NONE, Rules.tick(p, 1500, "20261127", true, 30))
+        assertEquals(1000L, p.unblockAt)
+    }
+    @Test fun limitsPausedOutsideWindow() {
+        val p = Policy("AA", dailyLimitMin = 1, day = "20261127", usedSec = 100)
+        assertEquals(Action.NONE, Rules.tick(p, 0, "20261127", true, 30, limitsActive = false))
+        assertEquals(100L, p.usedSec)
+    }
+    @Test fun scheduleWindows() {
+        assertTrue(Sched.activeAt(false, 0, 0, 0, 2, 0))
+        assertTrue(Sched.activeAt(true, 8 * 60, 23 * 60, 127, 2, 9 * 60))
+        assertFalse(Sched.activeAt(true, 8 * 60, 23 * 60, 127, 2, 23 * 60 + 5))
+        assertTrue(Sched.activeAt(true, 22 * 60, 6 * 60, 127, 2, 1 * 60))
+        assertTrue(Sched.activeAt(true, 22 * 60, 6 * 60, 1 shl 1, 3, 1 * 60)) // Tue 01:00 belongs to Monday window
+        assertFalse(Sched.activeAt(true, 8 * 60, 23 * 60, 1, 2, 9 * 60)) // day not selected
+    }
     @Test fun parsesTpLinkRows() {
         val html = """var DHCPDynList = new Array("phone", "AA-BB-CC-DD-EE-01", "192.168.0.101", "01:00:00", "pc", "AA-BB-CC-DD-EE-02", "192.168.0.102", "02:00:00", 0,0 );"""
         val c = TpLinkAdapter.parseDhcp(html)

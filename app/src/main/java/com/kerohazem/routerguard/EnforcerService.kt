@@ -75,6 +75,7 @@ class EnforcerService : Service() {
         val clients = Session.withRouter(this) { h, a -> a.clients(h) }
         val online = clients.filter { it.online }.map { it.mac }.toSet()
         val onlineNow = online
+        val limitsOn = Sched.active(Session.prefs(this))
         var acts: List<Pair<Policy, Action>> = emptyList()
         store.edit { policies ->
             for (c in clients) {
@@ -83,7 +84,7 @@ class EnforcerService : Service() {
                 if (c.name.isNotEmpty() && p.name.isEmpty()) p.name = c.name
                 p.lastSeen = now
             }
-            acts = policies.values.toList().map { p -> p to Rules.tick(p, now, today, p.mac in onlineNow, elapsed) }
+            acts = policies.values.toList().map { p -> p to Rules.tick(p, now, today, p.mac in onlineNow, elapsed, limitsOn) }
         }
         for ((p, act) in acts) {
             when (act) {
@@ -95,7 +96,7 @@ class EnforcerService : Service() {
         if (stopped) return
         Session.prefs(this).edit().putLong("lastTick", now).apply()
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .notify(1, notification("شغال، آخر فحص " + SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(now)) + "، أونلاين: " + onlineNow.size))
+            .notify(1, notification((if (limitsOn) "شغال، آخر فحص " else "الحدود متوقفة بالجدول، آخر فحص ") + SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(now)) + "، أونلاين: " + onlineNow.size))
     }
 
     companion object {
