@@ -86,7 +86,7 @@ class ZteAdapter : RouterAdapter {
         val all = LinkedHashMap<String, Client>()
         if (modern) {
             try { http.get("/?_type=menuView&_tag=localNetStatus&_=${g()}") } catch (_: Exception) { }
-            val feeds = listOf("accessdev_landevs_lua.lua" to "OBJ_ACCESSDEV_ID", "accessdev_ssiddev_lua.lua" to "OBJ_ACCESSDEV_ID", "wlan_client_stat_lua.lua" to "OBJ_WLAN_AD_ID")
+            val feeds = listOf("accessdev_landevs_lua.lua" to "OBJ_ACCESSDEV_ID", "accessdev_ssiddev_lua.lua" to "OBJ_WLANAD_ID", "wlan_client_stat_lua.lua" to "OBJ_WLAN_AD_ID")
             for ((tag, node) in feeds) {
                 val r = try { http.get("/?_type=menuData&_tag=$tag&_=${g()}") } catch (_: Exception) { continue }
                 if (r.code != 200) continue
@@ -129,6 +129,7 @@ class ZteAdapter : RouterAdapter {
             val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(xml.trim().toByteArray()))
             val out = ArrayList<Client>()
             val nodes = doc.getElementsByTagName(node)
+            if (nodes.length == 0) return emptyList()
             for (n in 0 until nodes.length) {
                 val inst = (nodes.item(n) as Element).getElementsByTagName("Instance")
                 for (i in 0 until inst.length) {
@@ -136,10 +137,10 @@ class ZteAdapter : RouterAdapter {
                     val props = HashMap<String, String>()
                     var k = 0
                     while (k + 1 < kids.size) { props[kids[k].textContent.trim()] = kids[k + 1].textContent.trim(); k += 2 }
-                    val mac = props["MACAddress"] ?: continue
+                    val mac = props["MACAddress"] ?: props["ADMACAddress"] ?: continue
                     if (mac.isEmpty()) continue
                     val active = props["Active"]?.lowercase()?.let { it == "1" || it == "true" || it == "yes" } ?: true
-                    out.add(Client(Mac.normalize(mac), props["IPAddress"] ?: "", props["HostName"] ?: "", active))
+                    out.add(Client(Mac.normalize(mac), props["IPAddress"] ?: props["ADIPAddress"] ?: "", props["HostName"] ?: props["DeviceName"] ?: "", active))
                 }
             }
             return out

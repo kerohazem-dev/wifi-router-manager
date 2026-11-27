@@ -3,6 +3,7 @@ package com.kerohazem.routerguard
 import com.kerohazem.routerguard.adapters.TpLinkAdapter
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Assert.assertEquals
 
 class RulesTest {
     @Test fun blocksWhenLimitReached() {
@@ -56,5 +57,13 @@ class CleanTest {
     @Test fun redactsSecrets() {
         val t = Session.clean("<style>a{}</style><ParaName>KeyPassphrase</ParaName><ParaValue>hunter22</ParaValue> {\"sess_token\":\"abc\"}")
         assertFalse(t.contains("hunter22")); assertFalse(t.contains("abc")); assertFalse(t.contains("style"))
+    }
+}
+
+class ZteParseTest {
+    @Test fun parsesWifiFeed() {
+        val x = "<ajax_response_xml_root><OBJ_WLANAD_ID><Instance><ParaName>DeviceName</ParaName><ParaValue>Phone-1</ParaValue><ParaName>ADIPAddress</ParaName><ParaValue>192.168.1.2</ParaValue><ParaName>ADMACAddress</ParaName><ParaValue>aa:bb:cc:dd:ee:11</ParaValue></Instance></OBJ_WLANAD_ID></ajax_response_xml_root>"
+        val l = com.kerohazem.routerguard.adapters.ZteAdapter.parseDevices(x, "OBJ_WLANAD_ID")
+        assertEquals(1, l.size); assertEquals("192.168.1.2", l[0].ip); assertEquals("Phone-1", l[0].name)
     }
 }
