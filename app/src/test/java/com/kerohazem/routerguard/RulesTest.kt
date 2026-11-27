@@ -37,3 +37,17 @@ class RulesTest {
         assertEquals("192.168.1.5", c[0].ip)
     }
 }
+
+class ZteParseTest {
+    @Test fun parsesAccessDevXml() {
+        val xml = """<ajax_response_xml_root><IF_ERRORSTR>SUCC</IF_ERRORSTR><OBJ_ACCESSDEV_ID><Instance>
+<ParaName>_InstID</ParaName><ParaValue>DEV.AD1</ParaValue><ParaName>Active</ParaName><ParaValue>1</ParaValue>
+<ParaName>MACAddress</ParaName><ParaValue>aa:bb:cc:dd:ee:10</ParaValue><ParaName>IPAddress</ParaName><ParaValue>192.168.1.5</ParaValue>
+<ParaName>HostName</ParaName><ParaValue>Galaxy</ParaValue></Instance></OBJ_ACCESSDEV_ID></ajax_response_xml_root>"""
+        val c = com.kerohazem.routerguard.adapters.ZteAdapter.parseDevices(xml, "OBJ_ACCESSDEV_ID")
+        assertEquals(1, c.size)
+        assertEquals("AA:BB:CC:DD:EE:10", c[0].mac)
+        assertEquals("Galaxy", c[0].name)
+        assertTrue(c[0].online)
+    }
+}

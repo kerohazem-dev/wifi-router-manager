@@ -3,6 +3,10 @@ package com.kerohazem.routerguard
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
 /** Tiny HTTP client with a cookie jar, Basic auth and redirect handling. No external deps. */
 class Http(val base: String) {
@@ -26,6 +30,17 @@ class Http(val base: String) {
         var b = body
         for (i in 0 until 6) {
             val c = URL(url).openConnection() as HttpURLConnection
+            if (c is HttpsURLConnection && isPrivateHost(c.url.host)) {
+                // Home routers use self-signed certificates; only trusted for private LAN addresses.
+                val tm = object : X509TrustManager {
+                    override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) {}
+                    override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) {}
+                    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+                }
+                val ctx = SSLContext.getInstance("TLS"); ctx.init(null, arrayOf<TrustManager>(tm), null)
+                c.sslSocketFactory = ctx.socketFactory
+                c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+            }
             c.requestMethod = m
             c.connectTimeout = 6000
             c.readTimeout = 10000
@@ -63,6 +78,11 @@ class Http(val base: String) {
     }
 
     companion object {
+        fun isPrivateHost(h: String): Boolean {
+            val p = h.split('.').mapNotNull { it.toIntOrNull() }
+            if (p.size != 4) return false
+            return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31)
+        }
         fun encode(form: Map<String, String>): String =
             form.entries.joinToString("&") { URLEncoder.encode(it.key, "UTF-8") + "=" + URLEncoder.encode(it.value, "UTF-8") }
     }

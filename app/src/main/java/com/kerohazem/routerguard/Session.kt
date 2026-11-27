@@ -80,7 +80,7 @@ object Session {
             sb.append("\n===== ").append(p).append(" =====\n")
             try {
                 val r = h.get(p)
-                sb.append("HTTP ").append(r.code).append('\n').append(r.body.take(6000)).append('\n')
+                sb.append("HTTP ").append(r.code).append('\n').append(r.body.take(if (p == "/") 30000 else 8000)).append('\n')
             } catch (e: Exception) { sb.append("error: ").append(e.message).append('\n') }
         }
         return sb.toString()
