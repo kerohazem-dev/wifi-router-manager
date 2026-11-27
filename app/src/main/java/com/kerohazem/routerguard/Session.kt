@@ -52,6 +52,8 @@ object Session {
             .putString("adapter", a.id).apply()
     }
 
+    fun logout() { http = null; adapter = null }
+
     fun baseUrl(c: Context): String = ensure(c).first.base
 
     /** Re-login with saved credentials (used by the service after the router session expires). */

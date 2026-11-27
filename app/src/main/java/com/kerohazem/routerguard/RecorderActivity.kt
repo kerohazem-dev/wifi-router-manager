@@ -30,6 +30,15 @@ class RecorderActivity : Activity() {
       var resp = post ? String(x.responseText||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').slice(0,400) : '';
       KR.log((post?'POST ':'GET ')+u+(post?' body='+body:'')+' status='+x.status+(post?' resp='+resp:'')); } catch(e){} });
     return s.apply(this, arguments); };
+  function dump(){ try {
+    var o=[]; document.querySelectorAll('input,select,textarea').forEach(function(e){
+      var n=e.name||e.id||''; if(!n) return; var v=e.value||''; if(e.type==='password'||/pass|psk|key|token|pwd|secret/i.test(n)) v='***';
+      o.push(n+'['+(e.type||e.tagName)+']='+String(v).slice(0,60)); });
+    var m=[]; document.querySelectorAll('a,li,span,button').forEach(function(e){ var t=(e.id||e.getAttribute('data-tag')||e.getAttribute('tag')||''); var x=(e.innerText||'').trim();
+      if((t||x)&&x.length<40&&e.children.length<2&&/menu|tag|Btn|submit|apply|form/i.test(t+' '+e.className)) m.push((t?t+':':'')+x); });
+    KR.log('STRUCT '+location.href+' inputs: '+o.slice(0,80).join(' ; ')+' menu/buttons: '+m.slice(0,120).join(' | '));
+  } catch(e){} }
+  setTimeout(dump,2500); setTimeout(dump,6000);
 })();
 """
 
@@ -37,9 +46,9 @@ class RecorderActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Ui.rtl(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.bg) }
         val tip = Ui.text(this, "وضع التسجيل: ادخل على صفحة الراوتر هنا، اعمل التغيير اللي عايز التطبيق يتعلمه (مثلا حظر جهاز من Access Control، أو إعادة تشغيل)، وبعدين ارجع واضغط تصدير التشخيص وابعته. الباسوردات بتتخفي.", 12f, color = Ui.grey)
-        root.addView(tip)
+        tip.setTextColor(Ui.grey); tip.setPadding(Ui.dp(this,16),Ui.dp(this,40),Ui.dp(this,16),Ui.dp(this,8)); root.addView(tip)
         web = WebView(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
         root.addView(web)
         root.addView(Ui.button(this, "رجوع") { finish() })

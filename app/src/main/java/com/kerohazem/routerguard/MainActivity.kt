@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
@@ -14,7 +15,11 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private lateinit var list: ListView
-    private lateinit var header: TextView
+    private lateinit var routerTitle: TextView
+    private lateinit var routerSub: TextView
+    private lateinit var chips: LinearLayout
+    private lateinit var usageTv: TextView
+    private lateinit var monTv: TextView
     private lateinit var runBtn: Button
     private var rows: List<Row> = emptyList()
 
@@ -22,36 +27,52 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        Ui.rtl(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.bg); setPadding(Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 30), Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 10)) }
-        root.addView(Ui.text(this, "Kero Router | الأجهزة المتصلة", 22f, true, Ui.primary))
-        header = Ui.text(this, "", 13f, color = Ui.grey)
-        root.addView(header)
-        list = ListView(this).apply { divider = null; layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
-        root.addView(list)
-        root.addView(Ui.button(this, "تحديث القائمة") { refresh() })
+        Ui.init(this)
+        val c = this
+        list = ListView(this).apply { divider = null; setBackgroundColor(Ui.bg); clipToPadding = false; setPadding(Ui.dp(c, 14), 0, Ui.dp(c, 14), Ui.dp(c, 16)); selector = android.graphics.drawable.ColorDrawable(0) }
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0B1B4D.toInt(), 0xFF1F4FD8.toInt(), 0xFF00A8E8.toInt())).apply { cornerRadius = Ui.dp(c, 26).toFloat() }
+            setPadding(Ui.dp(c, 20), Ui.dp(c, 18), Ui.dp(c, 20), Ui.dp(c, 18))
+            layoutParams = AbsListView.LayoutParams(-1, -2)
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(ImageView(this).apply { setImageResource(R.drawable.logo); layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 40), Ui.dp(c, 40)) })
+        top.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 12), 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            routerTitle = Ui.text(c, "Kero Router", 20f, true, Color.WHITE); routerSub = Ui.text(c, "", 12f, color = 0xCCFFFFFF.toInt())
+            addView(routerTitle); addView(routerSub) })
+        top.addView(Button(this).apply { text = "⚙"; textSize = 20f; setTextColor(Color.WHITE); background = null; setOnClickListener { startActivity(Intent(c, SettingsActivity::class.java)) } })
+        hero.addView(top)
+        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 12), 0, 0) }
+        hero.addView(chips)
+        monTv = Ui.text(this, "", 12f, color = 0xDDFFFFFF.toInt()).apply { setPadding(0, Ui.dp(c, 10), 0, 0) }
+        hero.addView(monTv)
+        usageTv = Ui.text(this, "", 12f, color = 0xDDFFFFFF.toInt()).apply { setPadding(0, Ui.dp(c, 4), 0, 0) }
+        hero.addView(usageTv)
+        val headWrap = FrameLayout(this).apply { setPadding(0, Ui.dp(c, 36), 0, Ui.dp(c, 10)); addView(hero) }
+        list.addHeaderView(headWrap, null, false)
+
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, Ui.dp(c, 6), 0, 0) }
+        foot.addView(Ui.tonal(this, "🔄  تحديث القائمة") { refresh() })
         runBtn = Ui.button(this, "") { toggleService() }
-        root.addView(runBtn)
-        root.addView(Ui.button(this, "إعادة تشغيل الراوتر", Ui.bad) {
-            AlertDialog.Builder(this).setTitle("إعادة تشغيل الراوتر؟").setMessage("الإنترنت هيفصل دقيقة تقريبا.").setPositiveButton("أيوه") { _, _ ->
-                io.execute { try { Session.withRouter(this) { h, a -> a.reboot(h) }; runOnUiThread { Ui.toast(this, "تم إرسال أمر إعادة التشغيل") } } catch (e: Exception) { runOnUiThread { Ui.toast(this, e.message ?: "فشل") } } }
-            }.setNegativeButton("لأ", null).show()
-        })
-        root.addView(Ui.button(this, "وضع التسجيل (علّم التطبيق خطوة جديدة)", Ui.grey) { startActivity(Intent(this, RecorderActivity::class.java)) })
-        root.addView(Ui.button(this, "تصدير تشخيص الراوتر (للدعم)", Ui.grey) { exportDiag() })
-        setContentView(root)
-        list.setOnItemClickListener { _, _, i, _ -> actions(rows[i]) }
+        foot.addView(runBtn)
+        list.addFooterView(foot, null, false)
+
+        setContentView(list)
+        list.adapter = RowAdapter()
+        list.setOnItemClickListener { _, _, i, _ -> val k = i - list.headerViewsCount; if (k in rows.indices) actions(rows[k]) }
         updateRunBtn()
         refresh()
     }
 
     private val ticker = object : Runnable { override fun run() { refresh(); window.decorView.postDelayed(this, 20000) } }
-    override fun onResume() { super.onResume(); window.decorView.postDelayed(ticker, 20000) }
+    override fun onResume() { super.onResume(); if (Lock.enabled(this) && !Lock.isUnlocked()) startActivity(Intent(this, LockActivity::class.java).putExtra("mode", "unlock")); window.decorView.postDelayed(ticker, 20000) }
     override fun onPause() { window.decorView.removeCallbacks(ticker); super.onPause() }
 
     private fun updateRunBtn() {
         val on = Session.prefs(this).getBoolean("running", false)
-        runBtn.text = if (on) "إيقاف المراقبة التلقائية" else "تشغيل المراقبة التلقائية (الحدود والجلسات)"
+        runBtn.text = if (on) "⏸  إيقاف المراقبة التلقائية" else "▶  تشغيل المراقبة (الحدود والجلسات)"
         runBtn.background = Ui.rounded(if (on) Ui.bad else Ui.ok)
     }
 
@@ -67,7 +88,7 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        header.text = "جاري التحديث..."
+        routerSub.text = "جاري التحديث..."
         io.execute {
             try {
                 val cl = Session.withRouter(this) { h, a -> a.clients(h) }
@@ -87,13 +108,19 @@ class MainActivity : Activity() {
                     rows = r
                     val running = Session.prefs(this).getBoolean("running", false)
                     val lt = Session.prefs(this).getLong("lastTick", 0L)
-                    val mon = if (!running) "المراقبة: متوقفة (العداد مش شغال لحد ما تشغلها)" else if (lt == 0L) "المراقبة: شغالة، في انتظار أول فحص" else "المراقبة: شغالة، آخر فحص " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(lt))
-                    header.text = "الراوتر: ${a?.displayName ?: ""}\n${a?.maturity ?: ""}\n$mon\nعدد الأجهزة: ${cl.size}"
+                    routerTitle.text = Profiles.list(this).firstOrNull { it.host == Session.prefs(this).getString("host", "") }?.name?.ifEmpty { null } ?: "Kero Router"
+                    routerSub.text = "${a?.displayName ?: ""}  |  ${a?.maturity ?: ""}"
+                    chips.removeAllViews()
+                    chips.addView(Ui.chip(this, "${cl.count { it.online }} متصل", 0xFF7CF0B8.toInt()))
+                    chips.addView(Ui.chip(this, if (running) "المراقبة شغالة" else "المراقبة متوقفة", if (running) 0xFF9CC3FF.toInt() else 0xFFFFD08A.toInt()).apply { (layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(-2, -2)).also { it.marginStart = Ui.dp(this@MainActivity, 8); layoutParams = it } })
+                    monTv.text = if (!running) "المراقبة متوقفة: العداد مش شغال لحد ما تشغلها" else if (lt == 0L) "في انتظار أول فحص..." else "آخر فحص " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(lt))
+                    val u = Usage.update(this)
+                    usageTv.text = "📶 استهلاك الموبايل ده النهاردة: واي فاي ${Usage.fmt(u.wifi)}  |  داتا ${Usage.fmt(u.mobile)}"
                     list.adapter = RowAdapter()
                     updateRunBtn()
                 }
             } catch (e: Exception) {
-                runOnUiThread { header.text = "خطأ: ${e.message}" }
+                runOnUiThread { routerSub.text = "خطأ: ${e.message}" }
             }
         }
     }
@@ -103,30 +130,27 @@ class MainActivity : Activity() {
         override fun getItem(i: Int) = rows[i]
         override fun getItemId(i: Int) = i.toLong()
         override fun getView(i: Int, v: View?, p: ViewGroup?): View {
-            val r = rows[i]
-            val card = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                background = Ui.rounded(Color.WHITE, 24f)
-                setPadding(Ui.dp(context, 14), Ui.dp(context, 12), Ui.dp(context, 14), Ui.dp(context, 12))
-                layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            val wrap = FrameLayout(this@MainActivity).apply { setPadding(0, Ui.dp(context, 5), 0, Ui.dp(context, 5)); addView(card) }
+            val r = rows[i]; val c = this@MainActivity
             val title = r.p.name.ifEmpty { r.client?.name?.ifEmpty { null } ?: "جهاز غير معروف" }
-            card.addView(Ui.text(this@MainActivity, title, 16f, true))
-            card.addView(Ui.text(this@MainActivity, "${r.p.ip.ifEmpty { "-" }}  |  ${r.mac}", 12f, color = Ui.grey))
             val state = when {
                 r.p.blocked -> "محظور" to Ui.bad
                 r.client == null || !r.client.online -> "غير متصل" to Ui.grey
                 else -> "متصل" to Ui.ok
             }
-            card.addView(Ui.text(this@MainActivity, state.first, 13f, true, state.second))
+            val card = Ui.cardView(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            card.addView(Ui.avatar(c, title, state.second))
+            val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 12), 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+            col.addView(Ui.text(c, title, 16f, true))
+            col.addView(Ui.text(c, "${r.p.ip.ifEmpty { "-" }}  |  ${r.mac}", 11f, color = Ui.grey))
             val info = StringBuilder()
             val usedTxt = "${r.p.usedSec / 60} د ${r.p.usedSec % 60} ث"
             if (r.p.dailyLimitMin >= 0) info.append("الحد اليومي: ${r.p.dailyLimitMin} د، استخدم $usedTxt. ")
             else if (r.p.usedSec > 0) info.append("أونلاين النهاردة: $usedTxt. ")
             if (r.p.sessionEnd > System.currentTimeMillis()) info.append("جلسة مؤقتة باقي ${(r.p.sessionEnd - System.currentTimeMillis()) / 60000} د.")
-            if (info.isNotEmpty()) card.addView(Ui.text(this@MainActivity, info.toString(), 12f, color = Ui.primary))
-            return wrap
+            if (info.isNotEmpty()) col.addView(Ui.text(c, info.toString(), 12f, color = Ui.primary).apply { setPadding(0, Ui.dp(c, 3), 0, 0) })
+            card.addView(col)
+            card.addView(Ui.chip(c, state.first, state.second))
+            return FrameLayout(c).apply { setPadding(0, Ui.dp(c, 5), 0, Ui.dp(c, 5)); addView(card) }
         }
     }
 
@@ -178,22 +202,4 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("تمام") { _, _ -> ok(e.text.toString().trim()) }
             .setNegativeButton("إلغاء", null).show()
     }
-
-    private fun exportDiag() {
-        io.execute {
-            try {
-                val txt = Session.diagnostics(this)
-                val dir = File(cacheDir, "diag").also { it.mkdirs() }
-                val f = File(dir, "kero-router-diagnostics.txt").also { it.writeText(txt) }
-                val uri = androidx_uri(f)
-                runOnUiThread {
-                    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    startActivity(Intent.createChooser(i, "مشاركة التشخيص (ملف)"))
-                }
-            } catch (e: Exception) { runOnUiThread { Ui.toast(this, e.message ?: "فشل") } }
-        }
-    }
-
-    private fun androidx_uri(f: File) = android.net.Uri.parse("content://$packageName.diag/" + f.name)
 }
