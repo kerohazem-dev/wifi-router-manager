@@ -55,6 +55,12 @@ class EnforcerService : Service() {
     }
 
     private fun tick() {
+        val wl = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "kerorouter:tick")
+        wl.acquire(60_000)
+        try { tickInner() } finally { if (wl.isHeld) wl.release() }
+    }
+
+    private fun tickInner() {
         val now = System.currentTimeMillis()
         val elapsed = if (last == 0L) 30 else (now - last) / 1000
         last = now
@@ -62,22 +68,27 @@ class EnforcerService : Service() {
         val store = Session.store(this)
         val clients = Session.withRouter(this) { h, a -> a.clients(h) }
         val online = clients.filter { it.online }.map { it.mac }.toSet()
-        val policies = store.all()
-        for (c in clients) {
-            val p = policies.getOrPut(c.mac) { Policy(c.mac) }
-            if (c.ip.isNotEmpty()) p.ip = c.ip
-            if (c.name.isNotEmpty() && p.name.isEmpty()) p.name = c.name
-            p.lastSeen = now
+        val onlineNow = online
+        var acts: List<Pair<Policy, Action>> = emptyList()
+        store.edit { policies ->
+            for (c in clients) {
+                val p = policies.getOrPut(c.mac) { Policy(c.mac) }
+                if (c.ip.isNotEmpty()) p.ip = c.ip
+                if (c.name.isNotEmpty() && p.name.isEmpty()) p.name = c.name
+                p.lastSeen = now
+            }
+            acts = policies.values.toList().map { p -> p to Rules.tick(p, now, today, p.mac in onlineNow, elapsed) }
         }
-        for (p in policies.values.toList()) {
-            val act = Rules.tick(p, now, today, p.mac in online, elapsed)
+        for ((p, act) in acts) {
             when (act) {
-                Action.BLOCK -> try { Session.withRouter(this) { h, a -> a.block(h, p.mac) }; p.blocked = true } catch (e: Exception) { p.blocked = false; Session.lastError = e.message ?: "" }
-                Action.UNBLOCK -> try { Session.withRouter(this) { h, a -> a.unblock(h, p.mac) }; p.blocked = false } catch (e: Exception) { p.blocked = true; Session.lastError = e.message ?: "" }
+                Action.BLOCK -> try { Session.withRouter(this) { h, a -> a.block(h, p.mac) }; store.update(p.mac) { it.blocked = true } } catch (e: Exception) { store.update(p.mac) { it.blocked = false }; Session.lastError = e.message ?: "" }
+                Action.UNBLOCK -> try { Session.withRouter(this) { h, a -> a.unblock(h, p.mac) }; store.update(p.mac) { it.blocked = false } } catch (e: Exception) { store.update(p.mac) { it.blocked = true }; Session.lastError = e.message ?: "" }
                 Action.NONE -> {}
             }
         }
-        store.save(policies)
+        Session.prefs(this).edit().putLong("lastTick", now).apply()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(1, notification("شغال، آخر فحص " + SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(now)) + "، أونلاين: " + onlineNow.size))
     }
 
     companion object {

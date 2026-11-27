@@ -45,6 +45,10 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private val ticker = object : Runnable { override fun run() { refresh(); window.decorView.postDelayed(this, 20000) } }
+    override fun onResume() { super.onResume(); window.decorView.postDelayed(ticker, 20000) }
+    override fun onPause() { window.decorView.removeCallbacks(ticker); super.onPause() }
+
     private fun updateRunBtn() {
         val on = Session.prefs(this).getBoolean("running", false)
         runBtn.text = if (on) "إيقاف المراقبة التلقائية" else "تشغيل المراقبة التلقائية (الحدود والجلسات)"
@@ -52,7 +56,13 @@ class MainActivity : Activity() {
     }
 
     private fun toggleService() {
-        if (Session.prefs(this).getBoolean("running", false)) EnforcerService.stop(this) else EnforcerService.start(this)
+        if (Session.prefs(this).getBoolean("running", false)) EnforcerService.stop(this) else {
+            EnforcerService.start(this)
+            val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                try { startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) } catch (_: Exception) { }
+            }
+        }
         window.decorView.postDelayed({ updateRunBtn() }, 400)
     }
 
@@ -62,19 +72,23 @@ class MainActivity : Activity() {
             try {
                 val cl = Session.withRouter(this) { h, a -> a.clients(h) }
                 val store = Session.store(this)
-                val pol = store.all()
-                cl.forEach { c ->
-                    val p = pol.getOrPut(c.mac) { Policy(c.mac) }
-                    if (c.ip.isNotEmpty()) p.ip = c.ip
-                    if (c.name.isNotEmpty() && p.name.isEmpty()) p.name = c.name
+                store.edit { pol ->
+                    cl.forEach { c ->
+                        val p = pol.getOrPut(c.mac) { Policy(c.mac) }
+                        if (c.ip.isNotEmpty()) p.ip = c.ip
+                        if (c.name.isNotEmpty() && p.name.isEmpty()) p.name = c.name
+                    }
                 }
-                store.save(pol)
+                val pol = store.all()
                 val byMac = cl.associateBy { it.mac }
                 val r = (cl.map { it.mac } + pol.keys.filter { it !in byMac }).distinct().map { Row(it, byMac[it], pol[it]!!) }
                 val a = Session.adapter
                 runOnUiThread {
                     rows = r
-                    header.text = "الراوتر: ${a?.displayName ?: ""}\n${a?.maturity ?: ""}\nعدد الأجهزة: ${cl.size}"
+                    val running = Session.prefs(this).getBoolean("running", false)
+                    val lt = Session.prefs(this).getLong("lastTick", 0L)
+                    val mon = if (!running) "المراقبة: متوقفة (العداد مش شغال لحد ما تشغلها)" else if (lt == 0L) "المراقبة: شغالة، في انتظار أول فحص" else "المراقبة: شغالة، آخر فحص " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(lt))
+                    header.text = "الراوتر: ${a?.displayName ?: ""}\n${a?.maturity ?: ""}\n$mon\nعدد الأجهزة: ${cl.size}"
                     list.adapter = RowAdapter()
                     updateRunBtn()
                 }
@@ -107,7 +121,9 @@ class MainActivity : Activity() {
             }
             card.addView(Ui.text(this@MainActivity, state.first, 13f, true, state.second))
             val info = StringBuilder()
-            if (r.p.dailyLimitMin >= 0) info.append("الحد اليومي: ${r.p.dailyLimitMin} د، استخدم ${r.p.usedSec / 60} د. ")
+            val usedTxt = "${r.p.usedSec / 60} د ${r.p.usedSec % 60} ث"
+            if (r.p.dailyLimitMin >= 0) info.append("الحد اليومي: ${r.p.dailyLimitMin} د، استخدم $usedTxt. ")
+            else if (r.p.usedSec > 0) info.append("أونلاين النهاردة: $usedTxt. ")
             if (r.p.sessionEnd > System.currentTimeMillis()) info.append("جلسة مؤقتة باقي ${(r.p.sessionEnd - System.currentTimeMillis()) / 60000} د.")
             if (info.isNotEmpty()) card.addView(Ui.text(this@MainActivity, info.toString(), 12f, color = Ui.primary))
             return wrap

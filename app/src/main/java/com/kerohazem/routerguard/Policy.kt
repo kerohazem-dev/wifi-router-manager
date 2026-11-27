@@ -70,6 +70,10 @@ class PolicyStore(private val prefs: android.content.SharedPreferences) {
         prefs.edit().putString("policies", o.toString()).apply()
     }
 
+    /** Atomic read-modify-write so the service and the screen never overwrite each other's counters. */
+    @Synchronized
+    fun edit(f: (MutableMap<String, Policy>) -> Unit) { val m = all(); f(m); save(m) }
+
     @Synchronized
     fun update(mac: String, f: (Policy) -> Unit) {
         val m = all()
