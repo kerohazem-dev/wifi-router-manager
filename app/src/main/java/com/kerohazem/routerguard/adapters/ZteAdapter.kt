@@ -261,7 +261,51 @@ class ZteAdapter : RouterAdapter {
         return l
     }
 
+    override fun info(http: Http): List<InfoSection> {
+        val out = ArrayList<InfoSection>()
+        fun load(view: String, feed: String, node: String): List<Map<String, String>> {
+            try { http.get("/?_type=menuView&_tag=$view&Menu3Location=0&_=${g()}") } catch (_: Exception) { }
+            val r = try { http.get("/?_type=menuData&_tag=$feed&_=${g()}") } catch (_: Exception) { return emptyList() }
+            return try { parseRows(r.body, node) } catch (_: Exception) { emptyList() }
+        }
+        load("statusMgr", "devmgr_statusmgr_lua.lua", "OBJ_DEVINFO_ID").firstOrNull()?.let { d ->
+            out.add(InfoSection("الراوتر", listOf("الموديل: ${d["ModelName"] ?: "-"}", "نسخة السوفتوير: ${d["SoftwareVer"] ?: "-"}", "نسخة الهاردوير: ${d["HardwareVer"] ?: "-"}")))
+        }
+        val aps = load("localNetStatus", "wlan_status_lua.lua", "OBJ_WLANAP_ID").filter { it["Enable"] == "1" }
+        if (aps.isNotEmpty()) {
+            fun gb(v: String?): String { val b = v?.toLongOrNull() ?: return "-"; return if (b >= 1L shl 30) String.format(java.util.Locale.US, "%.2f GB", b / 1073741824.0) else String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0) }
+            out.add(InfoSection("شبكات الواي فاي (الاستهلاك من آخر تشغيل للراوتر)", aps.map { a ->
+                val band = when (a["WLANViewName"]) { "DEV.WIFI.RD1" -> "2.4GHz"; "DEV.WIFI.RD2" -> "5GHz"; else -> "" }
+                "${a["ESSID"] ?: a["Alias"] ?: "-"} ($band)\nنزّل ${gb(a["TotalBytesReceived"])}  |  رفع ${gb(a["TotalBytesSent"])}\nقناة ${a["ChannelInUsed"] ?: "-"}"
+            }))
+        }
+        val on = load("wlanBasic", "wlan_basiconoff_lua.lua", "OBJ_WLANSETTING_ID").associate { (it["Band"] ?: "") to it["RadioStatus"] }
+        val rad = load("wlanBasic", "wlan_basicadconf_lua.lua", "OBJ_WLANSETTING_ID")
+        if (rad.isNotEmpty()) out.add(InfoSection("الراديو", rad.map { r ->
+            val b = r["Band"] ?: "-"
+            "$b: ${if (on[b] == "1") "شغال" else "مقفول"}  |  ${r["Standard"] ?: ""}  |  قناة ${if (r["AutoChannelEnabled"] == "1") "تلقائي" else (r["Channel"] ?: "-")}  |  قوة ${r["TxPower"] ?: "-"}"
+        }))
+        return out
+    }
+
     companion object {
+        fun parseRows(xml: String, node: String): List<Map<String, String>> {
+            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(xml.trim().toByteArray()))
+            val res = ArrayList<Map<String, String>>()
+            val nodes = doc.getElementsByTagName(node)
+            for (n in 0 until nodes.length) {
+                val inst = (nodes.item(n) as Element).getElementsByTagName("Instance")
+                for (i in 0 until inst.length) {
+                    val kids = (0 until inst.item(i).childNodes.length).map { inst.item(i).childNodes.item(it) }.filterIsInstance<Element>()
+                    val props = HashMap<String, String>()
+                    var k = 0
+                    while (k + 1 < kids.size) { props[kids[k].textContent.trim()] = kids[k + 1].textContent.trim(); k += 2 }
+                    res.add(props)
+                }
+            }
+            return res
+        }
+
         /** Parses ZTE's <ajax_response_xml_root> with <Instance><ParaName/><ParaValue/>... rows. */
         fun parseDevices(xml: String, node: String): List<Client> {
             val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(xml.trim().toByteArray()))

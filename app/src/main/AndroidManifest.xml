@@ -33,6 +33,7 @@
         <activity android:name=".RecorderActivity" android:exported="false" />
         <activity android:name=".LockActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".InfoActivity" android:exported="false" />
         <service
             android:name=".EnforcerService"
             android:exported="false"

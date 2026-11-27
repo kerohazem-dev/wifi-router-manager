@@ -55,6 +55,7 @@ class MainActivity : Activity() {
 
         val foot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, Ui.dp(c, 6), 0, 0) }
         foot.addView(Ui.tonal(this, "🔄  تحديث القائمة") { refresh() })
+        foot.addView(Ui.tonal(this, "ℹ️  معلومات الراوتر والشبكات") { startActivity(Intent(c, InfoActivity::class.java)) })
         runBtn = Ui.button(this, "") { toggleService() }
         foot.addView(runBtn)
         list.addFooterView(foot, null, false)

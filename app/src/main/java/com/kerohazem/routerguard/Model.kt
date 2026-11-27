@@ -19,6 +19,8 @@ object Mac {
  * One implementation per router family. Everything that depends on a router's firmware lives here,
  * so adding a model means adding one class and registering it in [Adapters].
  */
+data class InfoSection(val title: String, val lines: List<String>)
+
 interface RouterAdapter {
     val id: String
     val displayName: String
@@ -34,6 +36,8 @@ interface RouterAdapter {
     fun reboot(http: Http) { throw RouterException("إعادة التشغيل مش مدعومة لهذا الموديل لسه") }
     /** Raw admin pages for the diagnostics export (helps tuning an unknown model). */
     fun diagnosticPaths(): List<String> = emptyList()
+    /** Read-only router facts for the info screen (empty when the model doesn't expose them). */
+    fun info(http: Http): List<InfoSection> = emptyList()
 }
 
 object Parse {
