@@ -70,7 +70,7 @@ class WifiEditActivity : Activity() {
                     if (loadTries < 5) {
                         loadTries++
                         scheme = if (scheme == "http") "https" else "http"
-                        v.postDelayed({ if (!finished) v.loadUrl("${'$'}scheme://${'$'}hostName/") }, 800)
+                        v.postDelayed({ if (!finished) v.loadUrl("$scheme://$hostName/") }, 800)
                     } else fail("تعذر فتح صفحة الراوتر (" + e.description + "). اتأكد إنك على واي فاي الراوتر.")
                 }
                 override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: android.webkit.WebResourceResponse) {
@@ -89,7 +89,7 @@ class WifiEditActivity : Activity() {
         Session.bindWifi(this)
         errTv.text = "host=" + (Session.prefs(this).getString("host", "?") ?: "?") + " gw=" + Session.gateway(this)
         hostName = Session.prefs(this).getString("host", "192.168.1.1") ?: "192.168.1.1"
-        web.loadUrl("${'$'}scheme://${'$'}hostName/")
+        web.loadUrl("$scheme://$hostName/")
         web.postDelayed({ if (!finished && mode == "read" && radios.length() == 0 && !gotAny) fail("الراوتر مردش. شوف الرسالة اللي تحت وابعتلي صورة.") }, 45000)
     }
 
