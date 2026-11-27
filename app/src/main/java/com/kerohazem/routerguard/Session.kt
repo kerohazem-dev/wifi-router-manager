@@ -9,7 +9,7 @@ import com.kerohazem.routerguard.adapters.Adapters
 /** Holds the logged-in router connection shared by the UI and the background service. */
 object DebugLog {
     private val lines = ArrayList<String>()
-    @Synchronized fun add(t: String, body: String) { lines.add("## " + t + "\n" + Session.clean(body).take(1500)); if (lines.size > 40) lines.removeAt(0) }
+    @Synchronized fun add(t: String, body: String) { lines.add("## " + t + "\n" + Session.clean(body).take(2500)); if (lines.size > 300) lines.removeAt(0) }
     @Synchronized fun dump() = lines.joinToString("\n")
 }
 
@@ -51,6 +51,8 @@ object Session {
         prefs(c).edit().putString("host", host).putString("user", user).putString("pass", pass)
             .putString("adapter", a.id).apply()
     }
+
+    fun baseUrl(c: Context): String = ensure(c).first.base
 
     /** Re-login with saved credentials (used by the service after the router session expires). */
     @Synchronized

@@ -21,7 +21,7 @@ import org.w3c.dom.Element
 class ZteAdapter : RouterAdapter {
     override val id = "zte"
     override val displayName = "ZTE ZXHN H188A / H168N / H108N / F670"
-    override val maturity = "عرض الأجهزة: مبني على توثيق عام. الحظر: لسه مش مفعّل لحد ما نشوف تشخيص راوترك"
+    override val maturity = "عرض الأجهزة: مبني على توثيق عام. الحظر وإعادة التشغيل: تجريبي لحد ما يتأكد على راوترك"
     override val canBlock = true
 
     private var modern = false
@@ -148,13 +148,44 @@ class ZteAdapter : RouterAdapter {
     private fun ruleMac(m: Map<String, String>) = Mac.normalize(rv(m, "MACAddress"))
     private fun ruleInst(m: Map<String, String>) = m["OBJ_ACLCFG_ID._OBJ_InstID"] ?: m["_InstID"] ?: ""
 
-    private fun post(http: Http, tag: String, token: String, fields: List<Pair<String, String>>): Http.Resp {
-        val form = LinkedHashMap<String, String>()
-        fields.forEach { form[it.first] = it.second }
-        form["_sessionTOKEN"] = token
-        val r = http.postForm("/?_type=menuData&_tag=$tag", form, mapOf("X-Requested-With" to "XMLHttpRequest"))
-        DebugLog.add("POST $tag fields=" + fields.joinToString(",") { it.first } + " code=" + r.code, r.body.take(1500))
-        return r
+    // Writes on this firmware family are signed: header "Check" = base64(RSA-PKCS1v15(publicKey, sha256hex(body))).
+    // Protocol as implemented by the open source client github.com/juacas/zte_tracker (zte_client.py, reboot()).
+    private val key2048 = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAodPTerkUVCYmv28SOfRV7UKHVujx/HjCUTAWy9l0L5H0JV0LfDudTdMNPEKloZsNam3YrtEnq6jqMLJV4ASb1d6axmIgJ636wyTUS99gj4BKs6bQSTUSE8h/QkUYv4gEIt3saMS0pZpd90y6+B/9hZxZE/RKU8e+zgRqp1/762TB7vcjtjOwXRDEL0w71Jk9i8VUQ59MR1Uj5E8X3WIcfYSK5RWBkMhfaTRM6ozS9Bqhi40xlSOb3GBxCmliCifOJNLoO9kFoWgAIw5hkSIbGH+4Csop9Uy8VvmmB+B3ubFLN35qIa5OG5+SDXn4L7FeAA5lRiGxRi8tsWrtew8wnwIDAQAB"
+
+    private fun checkHeader(body: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(body.toByteArray()).joinToString("") { "%02x".format(it) }
+        val kf = java.security.KeyFactory.getInstance("RSA")
+        val pub = kf.generatePublic(java.security.spec.X509EncodedKeySpec(android.util.Base64.decode(key2048, android.util.Base64.DEFAULT)))
+        val c = javax.crypto.Cipher.getInstance("RSA/ECB/PKCS1Padding")
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, pub)
+        return android.util.Base64.encodeToString(c.doFinal(digest.toByteArray()), android.util.Base64.NO_WRAP)
+    }
+
+    private fun sessToken(http: Http): String? {
+        val j = try { http.get("/?_type=loginData&_tag=login_entry").body } catch (_: Exception) { "" }
+        return Regex("\"sess_token\"\\s*:\\s*\"([^\"]*)\"").find(j)?.groupValues?.get(1)
+    }
+
+    /** Sends a signed write. Tries the page token first, then the session token. Returns true when the router says SUCC. */
+    private fun post(http: Http, tag: String, token: String, fields: List<Pair<String, String>>): Boolean {
+        val tokens = listOfNotNull(token, sessToken(http)).distinct()
+        for (t in tokens) {
+            val body = (fields + ("_sessionTOKEN" to t)).joinToString("&") { java.net.URLEncoder.encode(it.first, "UTF-8") + "=" + java.net.URLEncoder.encode(it.second, "UTF-8") }
+            val r = http.postRaw("/?_type=menuData&_tag=$tag&_=${g()}", body, mapOf(
+                "Check" to checkHeader(body), "Content-Type" to "application/x-www-form-urlencoded",
+                "X-Requested-With" to "XMLHttpRequest", "Origin" to http.base, "Referer" to http.base + "/"))
+            DebugLog.add("POST $tag fields=" + fields.joinToString(",") { it.first } + " tokenSrc=" + (if (t == token) "page" else "sess") + " code=" + r.code, r.body.take(1200))
+            if (Regex("<IF_ERRORSTR>\\s*SUCC").containsMatchIn(r.body)) return true
+        }
+        return false
+    }
+
+    override fun reboot(http: Http) {
+        if (!modern) throw RouterException("إعادة التشغيل مدعومة لواجهة H188A الجديدة بس")
+        val view = http.get("/?_type=menuView&_tag=rebootAndReset&Menu3Location=0&_=${g()}")
+        val tok = hexToken(view.body) ?: ""
+        if (!post(http, "devmgr_restartmgr_lua.lua", tok, listOf("IF_ACTION" to "Restart", "Btn_restart" to "")))
+            throw RouterException("الراوتر مقبلش إعادة التشغيل. صدّر التشخيص وابعته.")
     }
 
     private fun apOf(http: Http, mac: String): String {

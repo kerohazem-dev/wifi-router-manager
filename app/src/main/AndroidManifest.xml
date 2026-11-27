@@ -27,6 +27,7 @@
             android:exported="false"
             android:grantUriPermissions="true" />
         <activity android:name=".MainActivity" android:exported="false" />
+        <activity android:name=".RecorderActivity" android:exported="false" />
         <service
             android:name=".EnforcerService"
             android:exported="false"

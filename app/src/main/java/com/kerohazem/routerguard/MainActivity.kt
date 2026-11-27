@@ -32,6 +32,12 @@ class MainActivity : Activity() {
         root.addView(Ui.button(this, "تحديث القائمة") { refresh() })
         runBtn = Ui.button(this, "") { toggleService() }
         root.addView(runBtn)
+        root.addView(Ui.button(this, "إعادة تشغيل الراوتر", Ui.bad) {
+            AlertDialog.Builder(this).setTitle("إعادة تشغيل الراوتر؟").setMessage("الإنترنت هيفصل دقيقة تقريبا.").setPositiveButton("أيوه") { _, _ ->
+                io.execute { try { Session.withRouter(this) { h, a -> a.reboot(h) }; runOnUiThread { Ui.toast(this, "تم إرسال أمر إعادة التشغيل") } } catch (e: Exception) { runOnUiThread { Ui.toast(this, e.message ?: "فشل") } } }
+            }.setNegativeButton("لأ", null).show()
+        })
+        root.addView(Ui.button(this, "وضع التسجيل (علّم التطبيق خطوة جديدة)", Ui.grey) { startActivity(Intent(this, RecorderActivity::class.java)) })
         root.addView(Ui.button(this, "تصدير تشخيص الراوتر (للدعم)", Ui.grey) { exportDiag() })
         setContentView(root)
         list.setOnItemClickListener { _, _, i, _ -> actions(rows[i]) }

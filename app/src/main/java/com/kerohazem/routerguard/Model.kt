@@ -31,6 +31,7 @@ interface RouterAdapter {
     fun clients(http: Http): List<Client>
     fun block(http: Http, mac: String)
     fun unblock(http: Http, mac: String)
+    fun reboot(http: Http) { throw RouterException("إعادة التشغيل مش مدعومة لهذا الموديل لسه") }
     /** Raw admin pages for the diagnostics export (helps tuning an unknown model). */
     fun diagnosticPaths(): List<String> = emptyList()
 }
