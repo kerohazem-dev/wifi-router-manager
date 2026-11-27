@@ -98,7 +98,7 @@ class WifiEditActivity : Activity() {
     private fun inject() {
         val p = Session.prefs(this)
         val params = JSONObject().put("mode", mode).put("id", target).put("user", p.getString("user", "") ?: "").put("pass", p.getString("pass", "") ?: "")
-            .put("ssid", wr.optString("ssid")).put("password", wr.optString("password")).put("hidden", wr.optBoolean("hidden")).put("max", wr.optString("max"))
+            .put("ssid", wr.optString("ssid")).put("password", wr.optString("password")).put("hidden", wr.optBoolean("hidden")).put("open", wr.optBoolean("open")).put("max", wr.optString("max"))
             .put("timeout", if (mode == "post") 20000 else 40000)
         web.evaluateJavascript("(function(P){" + JS + "})(" + params.toString() + ");", null)
     }
@@ -129,53 +129,71 @@ class WifiEditActivity : Activity() {
     private fun done(msg: String) { finished = true; status.setTextColor(Ui.ok); status.text = msg; body.removeAllViews()
         body.addView(Ui.button(this, "رجوع") { finish() }) }
 
+    private var openSec = false
+    private fun radioRow(c: android.content.Context, a: String, b: String, firstOn: Boolean, onSel: (Boolean) -> Unit): RadioGroup {
+        val g = RadioGroup(c).apply { orientation = RadioGroup.VERTICAL }
+        val r1 = RadioButton(c).apply { text = a; id = 101; setTextColor(Ui.ink) }
+        val r2 = RadioButton(c).apply { text = b; id = 102; setTextColor(Ui.ink) }
+        g.addView(r1); g.addView(r2)
+        g.check(if (firstOn) 101 else 102)
+        g.setOnCheckedChangeListener { _, id -> onSel(id == 101) }
+        return g
+    }
+
     private fun showForm(i: Int) {
         val c = this
-        finished = true  // stop re-injecting while the user edits
-        status.setTextColor(Ui.ok); status.text = "اتقرت الإعدادات. عدّل واضغط حفظ."
+        finished = true
+        status.setTextColor(Ui.ok); status.text = "اتقرت الإعدادات"
         body.removeAllViews()
         if (radios.length() == 0) { fail("مفيش شبكات واي فاي اتقرت."); return }
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for (k in 0 until radios.length()) {
-            val r = radios.getJSONObject(k)
+            val r = radios.getJSONObject(i.coerceAtLeast(0).let { k })
             val on = k == i
-            tabs.addView(Ui.text(this, r.optString("title").ifEmpty { "شبكة ${k + 1}" }, 13f, true, if (on) android.graphics.Color.WHITE else Ui.grey).apply {
-                gravity = Gravity.CENTER; setPadding(Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 12), Ui.dp(c, 8))
+            val t = r.optString("title")
+            val nm = if (t.contains("5")) "تردد 5 جيجا" else if (k == 0) "تردد 2.4 جيجا" else t.ifEmpty { "شبكة ${k + 1}" }
+            tabs.addView(Ui.text(this, nm, 14f, true, if (on) android.graphics.Color.WHITE else Ui.grey).apply {
+                gravity = Gravity.CENTER; setPadding(Ui.dp(c, 14), Ui.dp(c, 9), Ui.dp(c, 14), Ui.dp(c, 9))
                 background = if (on) Ui.gradient(c, 16, Ui.primary, Ui.primary2) else Ui.glass(c, 16, Ui.field)
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(c, 6) }
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = Ui.dp(c, 6) }
                 setOnClickListener { showForm(k) }
             })
         }
-        body.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) })
+        body.addView(tabs)
         val r = radios.getJSONObject(i)
         val card = Ui.cardView(this).apply { layoutParams = Ui.lp(top = 12, c = c) }
         card.addView(Ui.label(this, "اسم الشبكة"))
-        ssidIn = Ui.input(this, "اسم الواي فاي").apply { setText(r.optString("ssid")) }
+        ssidIn = Ui.input(this, "ادخل اسم الشبكة").apply { setText(r.optString("ssid")) }
         card.addView(ssidIn)
-        card.addView(Ui.label(this, "كلمة السر (8 حروف على الأقل)"))
-        passIn = Ui.input(this, "كلمة سر الواي فاي").apply { setText(r.optString("password")) }
-        card.addView(passIn)
-        hideSw = Switch(this).apply { text = "إخفاء الشبكة"; setTextColor(Ui.ink); isChecked = r.optBoolean("hidden"); setPadding(0, Ui.dp(c, 12), 0, 0) }
+        var hid = r.optBoolean("hidden")
+        card.addView(Ui.label(this, "الحالة"))
+        card.addView(radioRow(this, "ظاهرة", "مخفية", !hid) { hid = !it; hideSw.isChecked = hid })
+        hideSw = Switch(this).apply { isChecked = hid; visibility = android.view.View.GONE }
         card.addView(hideSw)
+        card.addView(Ui.label(this, "الرقم السري (8 حروف على الأقل)"))
+        passIn = Ui.input(this, "ادخل باسورد الشبكة").apply { setText(r.optString("password")) }
+        card.addView(passIn)
+        openSec = r.optString("enc").contains("No Security", true)
+        card.addView(Ui.label(this, "الأمان"))
+        card.addView(radioRow(this, "محمي", "مفتوح", !openSec) { openSec = !it })
         maxIn = Ui.input(this, "أقصى عدد أجهزة", number = true)
-        if (r.optString("max").isNotEmpty()) { card.addView(Ui.label(this, "أقصى عدد أجهزة")); maxIn.setText(r.optString("max")); card.addView(maxIn) }
+        if (r.optString("max").isNotEmpty()) { card.addView(Ui.label(this, "اقصى عدد")); maxIn.setText(r.optString("max")); card.addView(maxIn) }
         body.addView(card)
-        body.addView(Ui.text(this, "تنبيه: بعد الحفظ الواي فاي ممكن يفصل من موبايلك. اتصل بالاسم والباسورد الجديد. القيم القديمة محفوظة فوق في الخانات ولو عايز ترجع لها اكتبها تاني.", 12f, color = Ui.warn).apply { setPadding(Ui.dp(c, 4), Ui.dp(c, 10), Ui.dp(c, 4), 0) })
-        body.addView(Ui.button(this, "حفظ في الراوتر") { save(r) })
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = Ui.lp(top = 14, c = c) }
+        bar.addView(Ui.button(this, "تطبيق الإعدادات") { save(r) }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = Ui.dp(c, 8) } })
+        bar.addView(Ui.tonal(this, "إعادة التحميل") { recreate() }.apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+        body.addView(bar)
     }
 
     private fun save(r: JSONObject) {
         val ssid = ssidIn.text.toString().trim(); val pw = passIn.text.toString()
         if (ssid.isEmpty() || ssid.length > 32) { Ui.toast(this, "اسم الشبكة من 1 لـ 32 حرف"); return }
-        val open = r.optString("enc").contains("No Security", true)
-        if (!open && pw.length < 8) { Ui.toast(this, "كلمة السر لازم 8 حروف على الأقل"); return }
-        AlertDialog.Builder(this).setTitle("تأكيد الحفظ").setMessage("هيتغير في الراوتر:\nالاسم: $ssid\nكلمة السر: " + (if (pw.isEmpty()) "(بدون تغيير)" else pw) + "\nالواي فاي ممكن يفصل لحظات.")
-            .setPositiveButton("احفظ") { _, _ ->
-                wr = JSONObject().put("ssid", ssid).put("password", pw).put("hidden", hideSw.isChecked).put("max", if (r.optString("max").isNotEmpty()) maxIn.text.toString().trim() else "")
-                target = r.optString("id", "0"); mode = "write"; finished = false
-                status.setTextColor(Ui.primary); status.text = "جاري التطبيق على الراوتر..."; body.removeAllViews()
-                inject()
-            }.setNegativeButton("إلغاء", null).show()
+        if (!openSec && pw.isNotEmpty() && pw.length < 8) { Ui.toast(this, "كلمة السر لازم 8 حروف على الأقل"); return }
+        wr = JSONObject().put("ssid", ssid).put("password", pw).put("hidden", hideSw.isChecked).put("open", openSec)
+            .put("max", if (r.optString("max").isNotEmpty()) maxIn.text.toString().trim() else "")
+        target = r.optString("id", "0"); mode = "write"; finished = false
+        status.setTextColor(Ui.primary); status.text = "جاري التطبيق على الراوتر..."; body.removeAllViews()
+        inject()
     }
 
     companion object {
@@ -267,7 +285,7 @@ function step() {
     var h0 = g('ESSIDHideEnable0:' + i), h1 = g('ESSIDHideEnable1:' + i);
     if (P.hidden) { if (h0) h0.checked = true; } else { if (h1) h1.checked = true; }
     var ec2 = g('EncryptionType:' + i), pe2 = g('KeyPassphrase:' + i);
-    if (P.password) {
+    if (P.open) { if (ec2) ec2.value = 'No Security'; } else if (P.password) {
       if (ec2 && ec2.value.indexOf('WPA') < 0 && ec2.value.indexOf('11i') < 0) ec2.value = 'WPA/WPA2-PSK-TKIP/AES';
       if (pe2) pe2.value = P.password;
     }
