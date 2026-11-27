@@ -51,3 +51,10 @@ class ZteParseTest {
         assertTrue(c[0].online)
     }
 }
+
+class CleanTest {
+    @Test fun redactsSecrets() {
+        val t = Session.clean("<style>a{}</style><ParaName>KeyPassphrase</ParaName><ParaValue>hunter22</ParaValue> {\"sess_token\":\"abc\"}")
+        assertFalse(t.contains("hunter22")); assertFalse(t.contains("abc")); assertFalse(t.contains("style"))
+    }
+}

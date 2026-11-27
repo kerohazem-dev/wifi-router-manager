@@ -161,12 +161,17 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 val txt = Session.diagnostics(this)
-                val f = File(cacheDir, "router-diagnostics.txt").also { it.writeText(txt) }
+                val dir = File(cacheDir, "diag").also { it.mkdirs() }
+                val f = File(dir, "kero-router-diagnostics.txt").also { it.writeText(txt) }
+                val uri = androidx_uri(f)
                 runOnUiThread {
-                    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, txt.take(90000))
-                    startActivity(Intent.createChooser(i, "مشاركة التشخيص"))
+                    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(Intent.createChooser(i, "مشاركة التشخيص (ملف)"))
                 }
             } catch (e: Exception) { runOnUiThread { Ui.toast(this, e.message ?: "فشل") } }
         }
     }
+
+    private fun androidx_uri(f: File) = android.net.Uri.parse("content://$packageName.diag/" + f.name)
 }

@@ -73,14 +73,22 @@ object Session {
         }
     }
 
+    /** Strips styles/whitespace and hides Wi-Fi passwords before the export leaves the phone. */
+    fun clean(body: String): String {
+        var t = Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE).replace(body, "")
+        t = Regex("(<ParaName>(?:KeyPassphrase|WPAKey|PreSharedKey|WEPKey|Password|UserPassword|X_[A-Za-z]*Pass[A-Za-z]*)</ParaName>\\s*<ParaValue>)[^<]*", RegexOption.IGNORE_CASE).replace(t, "$1***")
+        t = Regex("(\"(?:KeyPassphrase|WPAKey|PreSharedKey|Password|passphrase|sess_token|_sessionTOKEN)\"\\s*:\\s*\")[^\"]*", RegexOption.IGNORE_CASE).replace(t, "$1***")
+        return t.replace(Regex("[ \\t]+"), " ").replace(Regex("\\n\\s*\\n+"), "\n")
+    }
+
     fun diagnostics(c: Context): String {
         val (h, a) = ensure(c)
-        val sb = StringBuilder("RouterGuard diagnostics\nadapter=${a.id}\n")
+        val sb = StringBuilder("Kero Router diagnostics\nadapter=${a.id}\n")
         for (p in a.diagnosticPaths()) {
-            sb.append("\n===== ").append(p).append(" =====\n")
+            sb.append("\n===== ").append(p.replace(Regex("&_=\\d+"), "")).append(" =====\n")
             try {
                 val r = h.get(p)
-                sb.append("HTTP ").append(r.code).append('\n').append(r.body.take(if (p == "/") 30000 else 8000)).append('\n')
+                sb.append("HTTP ").append(r.code).append('\n').append(clean(r.body).take(if (p == "/") 40000 else 10000)).append('\n')
             } catch (e: Exception) { sb.append("error: ").append(e.message).append('\n') }
         }
         return sb.toString()

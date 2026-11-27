@@ -119,7 +119,7 @@ class ZteAdapter : RouterAdapter {
         val base = listOf("/", "/?_type=menuView&_tag=localNetStatus&_=$t",
             "/?_type=menuData&_tag=accessdev_landevs_lua.lua&_=${t + 1}",
             "/?_type=menuData&_tag=accessdev_ssiddev_lua.lua&_=${t + 2}")
-        val tags = listOf("wlanMacFilter", "wlanMACFilter", "macFilter", "securityMacFilter", "wlanSecurity", "wlanBasic", "wlanMgr", "parentalCtrl", "firewall")
+        val tags = listOf("wlanMacFilter", "wlanMACFilter", "macFilter", "securityMacFilter", "wlanBasic", "wlanMgr", "parentalCtrl", "firewall")
         return base + tags.map { "/?_type=menuView&_tag=$it&Menu3Location=0&_=${t + 3}" } + legacyPages
     }
 
