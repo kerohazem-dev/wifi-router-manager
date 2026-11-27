@@ -10,10 +10,19 @@ android {
         applicationId = "com.kerohazem.routerguard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.2"
+    }
+    signingConfigs {
+        create("kero") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "kerorouter"
+            keyPassword = "android"
+        }
     }
     buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("kero") }
         release { isMinifyEnabled = false }
     }
     compileOptions {

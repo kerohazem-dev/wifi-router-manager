@@ -40,9 +40,9 @@ class EnforcerService : Service() {
 
     private fun notification(text: String): Notification {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel("guard", "حارس الراوتر", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("guard", "Kero Router", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this, "guard")
-            .setContentTitle("حارس الراوتر").setContentText(text)
+            .setContentTitle("Kero Router").setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock).setOngoing(true).build()
     }
 

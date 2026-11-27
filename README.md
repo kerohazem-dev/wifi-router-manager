@@ -1,4 +1,4 @@
-# حارس الراوتر / RouterGuard
+# Kero Router
 
 Android app (Kotlin, no third-party libraries) to manage devices on a home Wi-Fi router:
 list devices, daily time limit per device, temporary sessions, block/unblock.

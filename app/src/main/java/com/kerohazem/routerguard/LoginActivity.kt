@@ -23,7 +23,11 @@ class LoginActivity : Activity() {
             setBackgroundColor(Ui.bg)
             setPadding(Ui.dp(this@LoginActivity, 22), Ui.dp(this@LoginActivity, 40), Ui.dp(this@LoginActivity, 22), Ui.dp(this@LoginActivity, 22))
         }
-        root.addView(Ui.text(this, "حارس الراوتر", 28f, true, Ui.primary))
+        root.addView(ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(this@LoginActivity, 84), Ui.dp(this@LoginActivity, 84))
+        })
+        root.addView(Ui.text(this, "Kero Router", 30f, true, Ui.primary))
         root.addView(Ui.text(this, "ادخل بيانات لوحة تحكم الراوتر (اللي مكتوبة تحت الراوتر)", 14f, color = Ui.grey))
 
         val host = Ui.input(this, "عنوان الراوتر (مثلا 192.168.1.1)").apply { setText(prefs.getString("host", "192.168.1.1")) }

@@ -24,7 +24,7 @@ class MainActivity : Activity() {
         super.onCreate(b)
         Ui.rtl(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.bg); setPadding(Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 30), Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 10)) }
-        root.addView(Ui.text(this, "الأجهزة المتصلة", 24f, true, Ui.primary))
+        root.addView(Ui.text(this, "Kero Router | الأجهزة المتصلة", 22f, true, Ui.primary))
         header = Ui.text(this, "", 13f, color = Ui.grey)
         root.addView(header)
         list = ListView(this).apply { divider = null; layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
