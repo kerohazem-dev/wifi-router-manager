@@ -244,13 +244,21 @@ class ZteAdapter : RouterAdapter {
     /** Read-only pages. The first one is the logged-in home page, whose menu lists the route tags (needed to finish blocking). */
     override fun diagnosticPaths(): List<String> {
         val t = System.currentTimeMillis()
-        return listOf(
-            "/?_type=menuView&_tag=wlanAdvanced&Menu3Location=0&_=$t",
-            "/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=$t",
-            "/?_type=menuData&_tag=wlan_macfilterrule_m.lua&_=${t + 1}",
-            "/?_type=menuData&_tag=wlan_acllist_status_lua.lua&_=${t + 2}",
-            "/?_type=menuData&_tag=accessdev_ssiddev_lua.lua&_=${t + 3}",
-        )
+        val l = ArrayList<String>()
+        var n = 0L
+        fun view(tag: String) { l.add("/?_type=menuView&_tag=$tag&Menu3Location=0&_=${t + n++}") }
+        fun feed(tag: String) { l.add("/?_type=menuData&_tag=$tag&_=${t + n++}") }
+        // Read-only probe: each page is loaded first, then its data feeds (the router rejects feeds without the page).
+        view("wlanAdvanced"); feed("wlan_macfilteraclpolicy_lua.lua"); feed("wlan_macfilterrule_m.lua"); feed("wlan_acllist_status_lua.lua"); feed("accessdev_ssiddev_lua.lua")
+        view("dns"); feed("dns_localdns_lua.lua"); feed("dns_hostname_lua.lua")
+        view("wlanBasic"); feed("wlan_basiconoff_lua.lua"); feed("wlan_basicadconf_lua.lua"); feed("wlan_status_lua.lua"); feed("wlan_homepage_lua.lua&InstNum=5")
+        view("localNetStatus"); feed("wlan_status_lua.lua"); feed("accessdev_landevs_lua.lua")
+        view("networkDiag"); feed("networkdiag_dsl_lua.lua")
+        view("statusMgr"); feed("devmgr_statusmgr_lua.lua")
+        view("arpTable"); feed("arp_arptable_lua.lua")
+        view("mmTopology"); feed("topo_lua.lua")
+        for (tag in listOf("wlanSsidConf", "wlanSsidSetting", "wlanSecurity", "wlanMultiSsidConf", "internet", "wanStatus", "trafficStat", "flowStat")) view(tag)
+        return l
     }
 
     companion object {

@@ -50,9 +50,9 @@ class SettingsActivity : Activity() {
 
         root.addView(Ui.label(this, "أدوات متقدمة"))
         val adv = Ui.cardView(this)
-        adv.addView(Ui.text(this, "وضع التسجيل بيخلي التطبيق يتعلم من صفحة الراوتر الرسمية (علشان نضيف ميزات زي اسم الواي فاي و DNS لموديلك). بعد ما تفتح الصفحة اللي عايزها وتعمل التغيير، صدّر التشخيص وابعته.", 12f, color = Ui.grey))
+        adv.addView(Ui.text(this, "زرار التحليل بيقرا صفحات الواي فاي و DNS والخط من الراوتر (قراءة بس، مفيش أي تغيير) وبيجهزلك ملف تبعته علشان نضيف الميزات لراوترك. مفيش خطوات تانية. وضع التسجيل اختياري للمتقدمين.", 12f, color = Ui.grey))
         adv.addView(Ui.tonal(this, "وضع التسجيل") { startActivity(Intent(this, RecorderActivity::class.java)) })
-        adv.addView(Ui.tonal(this, "تصدير تشخيص الراوتر (للدعم)") { exportDiag() })
+        adv.addView(Ui.button(this, "تحليل الراوتر وإرسال الملف (قراءة فقط)") { exportDiag() })
         root.addView(adv)
 
         root.addView(Ui.text(this, "Kero Router v${packageManager.getPackageInfo(packageName, 0).versionName}  |  بدون إعلانات", 12f, color = Ui.grey).apply { setPadding(0, Ui.dp(c, 20), 0, 0); gravity = android.view.Gravity.CENTER })
