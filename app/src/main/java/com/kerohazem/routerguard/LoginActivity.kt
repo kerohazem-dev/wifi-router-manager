@@ -26,7 +26,7 @@ class LoginActivity : Activity() {
         root.addView(Ui.text(this, "حارس الراوتر", 28f, true, Ui.primary))
         root.addView(Ui.text(this, "ادخل بيانات لوحة تحكم الراوتر (اللي مكتوبة تحت الراوتر)", 14f, color = Ui.grey))
 
-        val host = Ui.input(this, "عنوان الراوتر (مثلا 192.168.1.1)").apply { setText(prefs.getString("host", Session.gateway(this@LoginActivity))) }
+        val host = Ui.input(this, "عنوان الراوتر (مثلا 192.168.1.1)").apply { setText(prefs.getString("host", "192.168.1.1")) }
         val user = Ui.input(this, "اسم المستخدم").apply { setText(prefs.getString("user", "admin")) }
         val pass = Ui.input(this, "كلمة المرور", password = true).apply { setText(prefs.getString("pass", "")) }
         val spin = Spinner(this)
