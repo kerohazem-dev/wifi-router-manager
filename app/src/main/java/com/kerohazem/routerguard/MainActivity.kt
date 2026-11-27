@@ -77,7 +77,7 @@ class MainActivity : Activity() {
     }
 
     private fun toggleService() {
-        if (Session.prefs(this).getBoolean("running", false)) EnforcerService.stop(this) else {
+        if (Session.prefs(this).getBoolean("running", false)) { EnforcerService.stop(this); updateRunBtn(); Ui.toast(this, "المراقبة اتوقفت"); refresh() } else {
             EnforcerService.start(this)
             val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
             if (!pm.isIgnoringBatteryOptimizations(packageName)) {

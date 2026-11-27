@@ -18,10 +18,12 @@ import java.util.concurrent.TimeUnit
 class EnforcerService : Service() {
     private var exec: ScheduledExecutorService? = null
     private var last = 0L
+    @Volatile private var stopped = false
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        stopped = false
         startForeground(1, notification("الحماية شغالة: بتابع الأجهزة كل 30 ثانية"))
         if (exec == null) {
             exec = Executors.newSingleThreadScheduledExecutor().also {
@@ -33,7 +35,9 @@ class EnforcerService : Service() {
     }
 
     override fun onDestroy() {
+        stopped = true
         exec?.shutdownNow(); exec = null
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1)
         Session.prefs(this).edit().putBoolean("running", false).apply()
         super.onDestroy()
     }
@@ -47,7 +51,9 @@ class EnforcerService : Service() {
     }
 
     private fun safeTick() {
+        if (stopped) return
         try { tick() } catch (e: Exception) {
+            if (stopped) return
             Session.lastError = e.message ?: e.javaClass.simpleName
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
                 .notify(1, notification("خطأ: ${Session.lastError}"))
@@ -86,6 +92,7 @@ class EnforcerService : Service() {
                 Action.NONE -> {}
             }
         }
+        if (stopped) return
         Session.prefs(this).edit().putLong("lastTick", now).apply()
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
             .notify(1, notification("شغال، آخر فحص " + SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(now)) + "، أونلاين: " + onlineNow.size))
@@ -93,6 +100,10 @@ class EnforcerService : Service() {
 
     companion object {
         fun start(c: Context) = c.startForegroundService(Intent(c, EnforcerService::class.java))
-        fun stop(c: Context) = c.stopService(Intent(c, EnforcerService::class.java))
+        fun stop(c: Context) {
+            Session.prefs(c).edit().putBoolean("running", false).apply()
+            c.stopService(Intent(c, EnforcerService::class.java))
+            (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1)
+        }
     }
 }
