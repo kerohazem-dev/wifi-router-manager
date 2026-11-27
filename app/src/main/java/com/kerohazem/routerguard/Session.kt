@@ -18,6 +18,8 @@ object Session {
     var adapter: RouterAdapter? = null
         private set
     var lastError: String = ""
+    /** True while the Wi-Fi editor drives the router's own web page (the router allows one admin session at a time). */
+    @Volatile var busy = false
 
     fun prefs(c: Context) = c.getSharedPreferences("routerguard", Context.MODE_PRIVATE)
     fun store(c: Context) = PolicyStore(prefs(c))
@@ -72,6 +74,7 @@ object Session {
     }
 
     fun <T> withRouter(c: Context, f: (Http, RouterAdapter) -> T): T {
+        if (busy) throw RouterException("الراوتر مشغول بتعديل الواي فاي، استنى ثواني")
         try {
             val (h, a) = ensure(c)
             return f(h, a)

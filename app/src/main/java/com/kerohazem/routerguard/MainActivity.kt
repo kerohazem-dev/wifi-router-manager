@@ -203,7 +203,9 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------- Network
     private fun renderNetwork() {
         val c = this; val col = page()
-        header(col, "الشبكة", "معلومات الراوتر وشبكات الواي فاي (قراءة فقط)", false)
+        header(col, "الشبكة", "معلومات الراوتر وتعديل الواي فاي", false)
+        col.addView(Ui.button(this, "تعديل اسم وباسورد الواي فاي") { startActivity(Intent(this, WifiEditActivity::class.java)) }.apply { layoutParams = Ui.lp(top = 12, c = c) })
+        col.addView(Ui.text(c, "بيفتح صفحة الراوتر نفسها ويعدّل منها. محتاج واجهة الراوتر بالإنجليزي. جرّبه مرة وبلّغنا.", 12f, color = Ui.grey).apply { setPadding(Ui.dp(c, 4), Ui.dp(c, 6), 0, 0) })
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(Ui.text(c, "جاري القراءة...", 14f, color = Ui.grey).apply { setPadding(0, Ui.dp(c, 16), 0, 0) })
         col.addView(box)

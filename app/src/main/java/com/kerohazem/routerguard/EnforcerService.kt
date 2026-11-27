@@ -67,6 +67,7 @@ class EnforcerService : Service() {
     }
 
     private fun tickInner() {
+        if (Session.busy) return
         val now = System.currentTimeMillis()
         val elapsed = if (last == 0L) 30 else (now - last) / 1000
         last = now
