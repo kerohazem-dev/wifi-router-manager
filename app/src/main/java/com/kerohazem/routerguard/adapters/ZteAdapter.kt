@@ -144,12 +144,16 @@ class ZteAdapter : RouterAdapter {
         return Ctx(tok, pInst, props(rules.body))
     }
 
-    private fun ruleMac(m: Map<String, String>) = Mac.normalize(m["MACAddress"] ?: "")
+    private fun rv(m: Map<String, String>, k: String) = m["OBJ_ACLCFG_ID.$k"] ?: m[k] ?: ""
+    private fun ruleMac(m: Map<String, String>) = Mac.normalize(rv(m, "MACAddress"))
+    private fun ruleInst(m: Map<String, String>) = m["OBJ_ACLCFG_ID._OBJ_InstID"] ?: m["_InstID"] ?: ""
 
     private fun post(http: Http, tag: String, token: String, fields: List<Pair<String, String>>): Http.Resp {
-        val body = (fields + ("_sessionTOKEN" to token)).joinToString("&") { java.net.URLEncoder.encode(it.first, "UTF-8") + "=" + java.net.URLEncoder.encode(it.second, "UTF-8") }
-        val r = http.postRaw("/?_type=menuData&_tag=$tag&_=${g()}", body, mapOf("Content-Type" to "application/x-www-form-urlencoded"))
-        DebugLog.add("POST $tag fields=" + fields.joinToString(",") { it.first }, r.body.take(1500))
+        val form = LinkedHashMap<String, String>()
+        fields.forEach { form[it.first] = it.second }
+        form["_sessionTOKEN"] = token
+        val r = http.postForm("/?_type=menuData&_tag=$tag", form, mapOf("X-Requested-With" to "XMLHttpRequest"))
+        DebugLog.add("POST $tag fields=" + fields.joinToString(",") { it.first } + " code=" + r.code, r.body.take(1500))
         return r
     }
 
@@ -166,27 +170,31 @@ class ZteAdapter : RouterAdapter {
         val m = Mac.normalize(mac)
         var ap = try { apOf(http, m) } catch (e: RouterException) { null }
         val ctx = loadCtx(http)
-        if (ap == null) ap = ctx.rules.firstOrNull { ruleMac(it) == m }?.get("Interface") ?: throw RouterException("الجهاز مش متصل بالواي فاي دلوقتي، فمقدرش أحدد الشبكة اللي أحظره منها")
-        if (ctx.rules.any { ruleMac(it) == m && it["Interface"] == ap }) { setPolicy(http, ctx, "Ban"); return }
-        setPolicy(http, ctx, "Ban")
+        if (ap == null) ap = ctx.rules.firstOrNull { ruleMac(it) == m }?.let { rv(it, "Interface") } ?: throw RouterException("الجهاز مش متصل بالواي فاي دلوقتي، فمقدرش أحدد الشبكة اللي أحظره منها")
+        if (ctx.rules.any { ruleMac(it) == m && rv(it, "Interface") == ap }) { setPolicy(http, ap, "Ban"); return }
+        setPolicy(http, ap, "Ban")
         val name = "KR" + m.replace(":", "").takeLast(6)
         var ok = false
         for (action in listOf("Apply", "Add")) {
-            post(http, "wlan_macfilterrule_m.lua", ctx.token, listOf(
-                "IF_ACTION" to action, "OBJ_ACLCFG_ID._OBJ_InstID" to "-1", "_InstID" to "-1",
-                "OBJ_ACLCFG_ID.Name" to name, "OBJ_ACLCFG_ID.Interface" to ap, "OBJ_ACLCFG_ID.MACAddress" to m.lowercase()))
+            val c2 = loadCtx(http)
+            post(http, "wlan_macfilterrule_m.lua", c2.token, listOf(
+                "IF_ACTION" to action, "OBJ_ACLCFG_ID._OBJ_InstID" to "-1",
+                "OBJ_ACLCFG_ID.Name" to name, "OBJ_ACLCFG_ID.Interface" to ap!!, "OBJ_ACLCFG_ID.MACAddress" to m.lowercase()))
             val after = loadCtx(http)
             if (after.rules.any { ruleMac(it) == m }) { ok = true; break }
         }
         if (!ok) throw RouterException("الراوتر مقبلش قاعدة الحظر. صدّر التشخيص وابعته عشان أضبط الطلب.")
     }
 
-    private fun setPolicy(http: Http, ctx: Ctx, mode: String) {
-        val cur = props(http.get("/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=${g()}").body).firstOrNull()?.get("ACLPolicy")
-        if (cur == mode) return
-        post(http, "wlan_macfilteraclpolicy_lua.lua", ctx.token, listOf("IF_ACTION" to "Apply", "_InstID" to ctx.policyInst, "ACLPolicy" to mode))
-        val now = props(http.get("/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=${g()}").body).firstOrNull()?.get("ACLPolicy")
-        if (now != mode) throw RouterException("الراوتر مقبلش تفعيل القائمة السوداء. صدّر التشخيص وابعته.")
+    private fun policyOf(http: Http, ap: String): String? =
+        props(http.get("/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=${g()}").body).firstOrNull { it["_InstID"] == ap }?.get("ACLPolicy")
+
+    private fun setPolicy(http: Http, ap: String?, mode: String) {
+        if (ap == null) return
+        if (policyOf(http, ap) == mode) return
+        val ctx = loadCtx(http)
+        post(http, "wlan_macfilteraclpolicy_lua.lua", ctx.token, listOf("IF_ACTION" to "Apply", "_InstID" to ap, "ACLPolicy" to mode))
+        if (policyOf(http, ap) != mode) throw RouterException("الراوتر مقبلش تفعيل القائمة السوداء. صدّر التشخيص وابعته.")
     }
 
     override fun unblock(http: Http, mac: String) {
@@ -195,7 +203,10 @@ class ZteAdapter : RouterAdapter {
         val ctx = loadCtx(http)
         val mine = ctx.rules.filter { ruleMac(it) == m }
         if (mine.isEmpty()) return
-        for (r in mine) post(http, "wlan_macfilterrule_m.lua", ctx.token, listOf("IF_ACTION" to "Delete", "_InstID" to (r["_InstID"] ?: "")))
+        for (r in mine) {
+            val c2 = loadCtx(http)
+            post(http, "wlan_macfilterrule_m.lua", c2.token, listOf("IF_ACTION" to "Delete", "OBJ_ACLCFG_ID._OBJ_InstID" to ruleInst(r)))
+        }
         if (loadCtx(http).rules.any { ruleMac(it) == m }) throw RouterException("الراوتر مقبلش إلغاء الحظر. صدّر التشخيص وابعته.")
     }
 
