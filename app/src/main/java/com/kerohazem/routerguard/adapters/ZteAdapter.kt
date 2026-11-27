@@ -116,11 +116,13 @@ class ZteAdapter : RouterAdapter {
     /** Read-only pages. The first one is the logged-in home page, whose menu lists the route tags (needed to finish blocking). */
     override fun diagnosticPaths(): List<String> {
         val t = System.currentTimeMillis()
-        val base = listOf("/", "/?_type=menuView&_tag=localNetStatus&_=$t",
-            "/?_type=menuData&_tag=accessdev_landevs_lua.lua&_=${t + 1}",
-            "/?_type=menuData&_tag=accessdev_ssiddev_lua.lua&_=${t + 2}")
-        val tags = listOf("wlanBasic", "firewall", "wlanMacFilter", "macFilter", "securityMacFilter", "ipFilter", "ipv4Filter", "urlFilter", "accessControl", "wlanAccessControl", "wlanAdvanced", "wlanMultiSsid", "wlanSsid", "wlanGuest", "wlanWps", "lanMgr", "lanAdmin", "dhcpServer", "lanDhcp", "deviceMgr", "sysManage", "reboot", "restart", "parentControl", "securityFilter", "macFilterSet", "wlanFilter", "wifiMacFilter")
-        return base + tags.map { "/?_type=menuView&_tag=$it&Menu3Location=0&_=${t + 3}" } + legacyPages
+        return listOf(
+            "/jquery/common_lib.js",
+            "/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=$t",
+            "/?_type=menuData&_tag=wlan_macfilterrule_m.lua&_=${t + 1}",
+            "/?_type=menuData&_tag=wlan_acllist_status_lua.lua&_=${t + 2}",
+            "/?_type=menuData&_tag=accessdev_ssiddev_lua.lua&_=${t + 3}",
+        )
     }
 
     companion object {

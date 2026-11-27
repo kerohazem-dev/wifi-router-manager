@@ -78,6 +78,7 @@ object Session {
         var t = Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE).replace(body, "")
         t = Regex("(<ParaName>(?:KeyPassphrase|WPAKey|PreSharedKey|WEPKey|Password|UserPassword|X_[A-Za-z]*Pass[A-Za-z]*)</ParaName>\\s*<ParaValue>)[^<]*", RegexOption.IGNORE_CASE).replace(t, "$1***")
         t = Regex("(\"(?:KeyPassphrase|WPAKey|PreSharedKey|Password|passphrase|sess_token|_sessionTOKEN)\"\\s*:\\s*\")[^\"]*", RegexOption.IGNORE_CASE).replace(t, "$1***")
+        t = Regex("(_sessionTmpToken\\s*=\\s*\")[^\"]*", RegexOption.IGNORE_CASE).replace(t, "$1***")
         return t.replace(Regex("[ \\t]+"), " ").replace(Regex("\\n\\s*\\n+"), "\n")
     }
 
@@ -93,7 +94,7 @@ object Session {
             val rest = if (i in 0..9000) body.substring(i + 9) else body
             return rest.take(30000)
         }
-        return body.take(10000)
+        return body.take(if (path.endsWith(".js")) 200000 else 10000)
     }
 
     fun diagnostics(c: Context): String {
