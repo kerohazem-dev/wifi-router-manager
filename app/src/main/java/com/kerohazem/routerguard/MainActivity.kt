@@ -109,7 +109,7 @@ class MainActivity : Activity() {
                     val running = Session.prefs(this).getBoolean("running", false)
                     val lt = Session.prefs(this).getLong("lastTick", 0L)
                     routerTitle.text = Profiles.list(this).firstOrNull { it.host == Session.prefs(this).getString("host", "") }?.name?.ifEmpty { null } ?: "Kero Router"
-                    routerSub.text = "${a?.displayName ?: ""}  |  ${a?.maturity ?: ""}"
+                    routerSub.text = (a?.displayName ?: "") + (if (a?.maturity.isNullOrEmpty()) "" else "  |  " + a?.maturity)
                     chips.removeAllViews()
                     chips.addView(Ui.chip(this, "${cl.count { it.online }} متصل", 0xFF7CF0B8.toInt()))
                     chips.addView(Ui.chip(this, if (running) "المراقبة شغالة" else "المراقبة متوقفة", if (running) 0xFF9CC3FF.toInt() else 0xFFFFD08A.toInt()).apply { (layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(-2, -2)).also { it.marginStart = Ui.dp(this@MainActivity, 8); layoutParams = it } })

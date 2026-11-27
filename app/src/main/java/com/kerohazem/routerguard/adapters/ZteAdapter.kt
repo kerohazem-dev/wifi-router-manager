@@ -21,7 +21,7 @@ import org.w3c.dom.Element
 class ZteAdapter : RouterAdapter {
     override val id = "zte"
     override val displayName = "ZTE ZXHN H188A / H168N / H108N / F670"
-    override val maturity = "عرض الأجهزة: مبني على توثيق عام. الحظر وإعادة التشغيل: تجريبي لحد ما يتأكد على راوترك"
+    override val maturity = ""
     override val canBlock = true
 
     private var modern = false
