@@ -7,6 +7,12 @@ import android.net.wifi.WifiManager
 import com.kerohazem.routerguard.adapters.Adapters
 
 /** Holds the logged-in router connection shared by the UI and the background service. */
+object DebugLog {
+    private val lines = ArrayList<String>()
+    @Synchronized fun add(t: String, body: String) { lines.add("## " + t + "\n" + Session.clean(body).take(1500)); if (lines.size > 40) lines.removeAt(0) }
+    @Synchronized fun dump() = lines.joinToString("\n")
+}
+
 object Session {
     private var http: Http? = null
     var adapter: RouterAdapter? = null
@@ -107,6 +113,7 @@ object Session {
                 sb.append("HTTP ").append(r.code).append('\n').append(shrink(p, clean(r.body))).append('\n')
             } catch (e: Exception) { sb.append("error: ").append(e.message).append('\n') }
         }
+        sb.append("\n===== block/unblock log =====\n").append(DebugLog.dump()).append('\n')
         return sb.toString()
     }
 }

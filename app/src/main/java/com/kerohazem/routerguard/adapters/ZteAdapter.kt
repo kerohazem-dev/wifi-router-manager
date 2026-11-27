@@ -22,7 +22,7 @@ class ZteAdapter : RouterAdapter {
     override val id = "zte"
     override val displayName = "ZTE ZXHN H188A / H168N / H108N / F670"
     override val maturity = "عرض الأجهزة: مبني على توثيق عام. الحظر: لسه مش مفعّل لحد ما نشوف تشخيص راوترك"
-    override val canBlock = false
+    override val canBlock = true
 
     private var modern = false
     private var guid = System.currentTimeMillis()
@@ -110,14 +110,100 @@ class ZteAdapter : RouterAdapter {
         "/getpage.gch?pid=1002&nextpage=net_wlan_assoc_t.gch",
     )
 
-    override fun block(http: Http, mac: String) = throw RouterException("حظر أجهزة ZTE لسه مش مفعّل: صدّر التشخيص وابعته عشان نضبطه على نسختك")
-    override fun unblock(http: Http, mac: String) = block(http, mac)
+    // ---- Wi-Fi MAC black-list (H188A new-gen UI). Request shape from the router's own page: IF_ACTION=Apply + OBJ_ACLCFG_ID.* fields.
+    // Every write is verified by reading the rule list back. Attempts are logged into the diagnostics export.
+    private fun hexToken(body: String): String? {
+        val m = Regex("_sessionTmpToken\\s*=\\s*\"((?:\\\\x[0-9a-fA-F]{2})+)\"").findAll(body).lastOrNull() ?: return null
+        return Regex("\\\\x([0-9a-fA-F]{2})").findAll(m.groupValues[1]).map { it.groupValues[1].toInt(16).toChar() }.joinToString("")
+    }
+
+    private fun props(body: String): List<Map<String, String>> {
+        val out = ArrayList<Map<String, String>>()
+        try {
+            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(ByteArrayInputStream(body.trim().toByteArray()))
+            val inst = doc.getElementsByTagName("Instance")
+            for (i in 0 until inst.length) {
+                val kids = (0 until inst.item(i).childNodes.length).map { inst.item(i).childNodes.item(it) }.filterIsInstance<Element>()
+                val m = HashMap<String, String>(); var k = 0
+                while (k + 1 < kids.size) { m[kids[k].textContent.trim()] = kids[k + 1].textContent.trim(); k += 2 }
+                out.add(m)
+            }
+        } catch (_: Exception) { }
+        return out
+    }
+
+    private class Ctx(val token: String, val policyInst: String, val rules: List<Map<String, String>>)
+
+    private fun loadCtx(http: Http): Ctx {
+        val view = http.get("/?_type=menuView&_tag=wlanAdvanced&Menu3Location=0&_=${g()}")
+        val tok = hexToken(view.body) ?: throw RouterException("مقدرتش أجيب توكن الجلسة من الراوتر (صفحة التحكم في الوصول)")
+        val pol = http.get("/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=${g()}")
+        val rules = http.get("/?_type=menuData&_tag=wlan_macfilterrule_m.lua&_=${g()}")
+        DebugLog.add("policy feed", pol.body); DebugLog.add("rules feed", rules.body)
+        val pInst = props(pol.body).firstOrNull()?.get("_InstID") ?: ""
+        return Ctx(tok, pInst, props(rules.body))
+    }
+
+    private fun ruleMac(m: Map<String, String>) = Mac.normalize(m["MACAddress"] ?: "")
+
+    private fun post(http: Http, tag: String, token: String, fields: List<Pair<String, String>>): Http.Resp {
+        val body = (fields + ("_sessionTOKEN" to token)).joinToString("&") { java.net.URLEncoder.encode(it.first, "UTF-8") + "=" + java.net.URLEncoder.encode(it.second, "UTF-8") }
+        val r = http.postRaw("/?_type=menuData&_tag=$tag&_=${g()}", body, mapOf("Content-Type" to "application/x-www-form-urlencoded"))
+        DebugLog.add("POST $tag fields=" + fields.joinToString(",") { it.first }, r.body.take(1500))
+        return r
+    }
+
+    private fun apOf(http: Http, mac: String): String {
+        http.get("/?_type=menuView&_tag=localNetStatus&_=${g()}")
+        val feed = http.get("/?_type=menuData&_tag=accessdev_ssiddev_lua.lua&_=${g()}")
+        val inst = props(feed.body).firstOrNull { Mac.normalize(it["ADMACAddress"] ?: "") == Mac.normalize(mac) }?.get("_InstID")
+        val ap = inst?.let { Regex("(DEV\\.WIFI\\.AP\\d+)").find(it)?.value }
+        return ap ?: throw RouterException("الجهاز مش متصل بالواي فاي دلوقتي، فمقدرش أحدد الشبكة اللي أحظره منها")
+    }
+
+    override fun block(http: Http, mac: String) {
+        if (!modern) throw RouterException("الحظر مدعوم لواجهة H188A الجديدة بس")
+        val m = Mac.normalize(mac)
+        var ap = try { apOf(http, m) } catch (e: RouterException) { null }
+        val ctx = loadCtx(http)
+        if (ap == null) ap = ctx.rules.firstOrNull { ruleMac(it) == m }?.get("Interface") ?: throw RouterException("الجهاز مش متصل بالواي فاي دلوقتي، فمقدرش أحدد الشبكة اللي أحظره منها")
+        if (ctx.rules.any { ruleMac(it) == m && it["Interface"] == ap }) { setPolicy(http, ctx, "Ban"); return }
+        setPolicy(http, ctx, "Ban")
+        val name = "KR" + m.replace(":", "").takeLast(6)
+        var ok = false
+        for (action in listOf("Apply", "Add")) {
+            post(http, "wlan_macfilterrule_m.lua", ctx.token, listOf(
+                "IF_ACTION" to action, "OBJ_ACLCFG_ID._OBJ_InstID" to "-1", "_InstID" to "-1",
+                "OBJ_ACLCFG_ID.Name" to name, "OBJ_ACLCFG_ID.Interface" to ap, "OBJ_ACLCFG_ID.MACAddress" to m.lowercase()))
+            val after = loadCtx(http)
+            if (after.rules.any { ruleMac(it) == m }) { ok = true; break }
+        }
+        if (!ok) throw RouterException("الراوتر مقبلش قاعدة الحظر. صدّر التشخيص وابعته عشان أضبط الطلب.")
+    }
+
+    private fun setPolicy(http: Http, ctx: Ctx, mode: String) {
+        val cur = props(http.get("/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=${g()}").body).firstOrNull()?.get("ACLPolicy")
+        if (cur == mode) return
+        post(http, "wlan_macfilteraclpolicy_lua.lua", ctx.token, listOf("IF_ACTION" to "Apply", "_InstID" to ctx.policyInst, "ACLPolicy" to mode))
+        val now = props(http.get("/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=${g()}").body).firstOrNull()?.get("ACLPolicy")
+        if (now != mode) throw RouterException("الراوتر مقبلش تفعيل القائمة السوداء. صدّر التشخيص وابعته.")
+    }
+
+    override fun unblock(http: Http, mac: String) {
+        if (!modern) throw RouterException("الحظر مدعوم لواجهة H188A الجديدة بس")
+        val m = Mac.normalize(mac)
+        val ctx = loadCtx(http)
+        val mine = ctx.rules.filter { ruleMac(it) == m }
+        if (mine.isEmpty()) return
+        for (r in mine) post(http, "wlan_macfilterrule_m.lua", ctx.token, listOf("IF_ACTION" to "Delete", "_InstID" to (r["_InstID"] ?: "")))
+        if (loadCtx(http).rules.any { ruleMac(it) == m }) throw RouterException("الراوتر مقبلش إلغاء الحظر. صدّر التشخيص وابعته.")
+    }
 
     /** Read-only pages. The first one is the logged-in home page, whose menu lists the route tags (needed to finish blocking). */
     override fun diagnosticPaths(): List<String> {
         val t = System.currentTimeMillis()
         return listOf(
-            "/jquery/common_lib.js",
+            "/?_type=menuView&_tag=wlanAdvanced&Menu3Location=0&_=$t",
             "/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua&_=$t",
             "/?_type=menuData&_tag=wlan_macfilterrule_m.lua&_=${t + 1}",
             "/?_type=menuData&_tag=wlan_acllist_status_lua.lua&_=${t + 2}",
