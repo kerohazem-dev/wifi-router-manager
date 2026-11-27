@@ -215,6 +215,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (tab != 2) return@runOnUiThread
                     box.removeAllViews()
+                    WifiEngine.prefetch(this)
                     if (s.isEmpty()) box.addView(Ui.text(c, "الراوتر ده مش بيعرض معلومات إضافية لسه.", 14f, color = Ui.grey))
                     s.forEach { sec ->
                         section(box, sec.title)

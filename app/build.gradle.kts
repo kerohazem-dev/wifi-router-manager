@@ -10,8 +10,8 @@ android {
         applicationId = "com.kerohazem.routerguard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 22
-        versionName = "3.2"
+        versionCode = 23
+        versionName = "3.3"
     }
     signingConfigs {
         create("kero") {
