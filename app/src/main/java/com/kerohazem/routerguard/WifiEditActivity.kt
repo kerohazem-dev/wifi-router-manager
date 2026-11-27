@@ -35,6 +35,7 @@ class WifiEditActivity : Activity() {
     private var hostName = "192.168.1.1"
     private var gotAny = false
     private lateinit var dbg: TextView
+    private lateinit var errTv: TextView
 
     private lateinit var ssidIn: EditText
     private lateinit var passIn: EditText
@@ -47,6 +48,7 @@ class WifiEditActivity : Activity() {
         Ui.init(this)
         val c = this
         Session.busy = true
+        try { Session.bindWifi(this) } catch (_: Exception) { }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 16), Ui.dp(c, 30), Ui.dp(c, 16), Ui.dp(c, 20)) }
         col.addView(Ui.title(this, "تعديل الواي فاي"))
         col.addView(Ui.text(this, "التعديل بيتم من صفحة الراوتر نفسها (زي تطبيق راوتر شيف). الراوتر هو اللي بيحفظ.", 12f, color = Ui.grey))
@@ -64,21 +66,28 @@ class WifiEditActivity : Activity() {
                 override fun onPageFinished(v: WebView, url: String?) { if (!finished) inject() }
                 override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
                     if (!r.isForMainFrame || finished) return
-                    dbg.text = "خطأ تحميل: " + e.description + " (" + scheme + ") محاولة " + (loadTries + 1)
+                    errTv.text = errTv.text.toString().takeLast(600) + "\nERR code=" + e.errorCode + " " + e.description + " url=" + r.url + " try=" + (loadTries + 1)
                     if (loadTries < 5) {
                         loadTries++
                         scheme = if (scheme == "http") "https" else "http"
                         v.postDelayed({ if (!finished) v.loadUrl("${'$'}scheme://${'$'}hostName/") }, 800)
                     } else fail("تعذر فتح صفحة الراوتر (" + e.description + "). اتأكد إنك على واي فاي الراوتر.")
                 }
+                override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: android.webkit.WebResourceResponse) {
+                    if (r.isForMainFrame) errTv.text = errTv.text.toString().takeLast(600) + "\nHTTP " + e.statusCode + " " + r.url
+                }
+                override fun onPageStarted(v: WebView, url: String?, f: Bitmap?) { errTv.text = errTv.text.toString().takeLast(600) + "\nSTART " + url }
                 @SuppressLint("WebViewClientOnReceivedSslError")
-                override fun onReceivedSslError(v: WebView, h: android.webkit.SslErrorHandler, e: android.net.http.SslError) { h.proceed() }
+                override fun onReceivedSslError(v: WebView, h: android.webkit.SslErrorHandler, e: android.net.http.SslError) { errTv.text = errTv.text.toString().takeLast(600) + "\nSSL " + e.primaryError; h.proceed() }
             }
         }
         dbg = Ui.text(this, "", 11f, color = Ui.grey).apply { setPadding(0, Ui.dp(c, 8), 0, 0) }
         col.addView(dbg)
+        errTv = Ui.text(this, "", 11f, color = Ui.warn).apply { setPadding(0, Ui.dp(c, 6), 0, 0) }
+        col.addView(errTv)
         setContentView(ScrollView(this).apply { addView(col); setBackgroundColor(Ui.bg) })
         Session.bindWifi(this)
+        errTv.text = "host=" + (Session.prefs(this).getString("host", "?") ?: "?") + " gw=" + Session.gateway(this)
         hostName = Session.prefs(this).getString("host", "192.168.1.1") ?: "192.168.1.1"
         web.loadUrl("${'$'}scheme://${'$'}hostName/")
         web.postDelayed({ if (!finished && mode == "read" && radios.length() == 0 && !gotAny) fail("الراوتر مردش. شوف الرسالة اللي تحت وابعتلي صورة.") }, 45000)
