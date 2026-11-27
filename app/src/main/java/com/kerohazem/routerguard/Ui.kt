@@ -14,31 +14,31 @@ import android.widget.*
 
 /** Small Material 3 style toolkit built from plain views (cards, chips, tonal/filled buttons, light and dark palette). */
 object Ui {
-    var dark = false
-    val primary get() = if (dark) Color.parseColor("#8FB0FF") else Color.parseColor("#1F4FD8")
-    val onPrimary get() = if (dark) Color.parseColor("#0B1B4D") else Color.WHITE
-    val bg get() = if (dark) Color.parseColor("#0F1420") else Color.parseColor("#F3F5FA")
-    val card get() = if (dark) Color.parseColor("#1A2133") else Color.WHITE
-    val field get() = if (dark) Color.parseColor("#232C42") else Color.parseColor("#EAEEF8")
-    val tonal get() = if (dark) Color.parseColor("#26324F") else Color.parseColor("#DDE6FF")
-    val ink get() = if (dark) Color.parseColor("#EEF1FA") else Color.parseColor("#111827")
-    val ok get() = if (dark) Color.parseColor("#5DD39E") else Color.parseColor("#168A4E")
-    val bad get() = if (dark) Color.parseColor("#FF8A8A") else Color.parseColor("#C93A3A")
-    val grey get() = if (dark) Color.parseColor("#9AA4BC") else Color.parseColor("#667085")
-    val warn get() = if (dark) Color.parseColor("#FFC66B") else Color.parseColor("#B26A00")
+    val dark = true
+    val primary = Color.parseColor("#8E80FF")
+    val primary2 = Color.parseColor("#4F7BFF")
+    val onPrimary = Color.WHITE
+    val bg = Color.parseColor("#0B0C18")
+    val card = Color.parseColor("#151833")
+    val stroke = Color.parseColor("#2C3160")
+    val field = Color.parseColor("#10132B")
+    val tonal = Color.parseColor("#232852")
+    val ink = Color.parseColor("#F0F1FF")
+    val ok = Color.parseColor("#3CD296")
+    val bad = Color.parseColor("#FF6174")
+    val grey = Color.parseColor("#9A9EC4")
+    val warn = Color.parseColor("#FFC66B")
 
     fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
     fun rounded(color: Int, r: Float = 28f) = GradientDrawable().apply { setColor(color); cornerRadius = r }
+    fun glass(c: Context, r: Int = 22, fill: Int = card) = GradientDrawable().apply { setColor(fill); cornerRadius = dp(c, r).toFloat(); setStroke(dp(c, 1), stroke) }
+    fun gradient(c: Context, r: Int, vararg cols: Int) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, cols).apply { cornerRadius = dp(c, r).toFloat() }
     fun tint(color: Int, a: Int) = Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
 
     fun init(a: Activity) {
-        dark = (a.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         a.window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         a.window.statusBarColor = bg
         a.window.navigationBarColor = bg
-        var f = a.window.decorView.systemUiVisibility
-        if (!dark) { f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR; if (android.os.Build.VERSION.SDK_INT >= 26) f = f or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
-        a.window.decorView.systemUiVisibility = f
     }
     fun rtl(a: Activity) = init(a)
 
@@ -60,7 +60,7 @@ object Ui {
         text = s; isAllCaps = false; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
         val onC = if (color == primary) onPrimary else Color.WHITE
         setTextColor(onC)
-        background = rounded(color, dp(c, 26).toFloat())
+        background = if (color == primary) gradient(c, 26, primary, primary2) else rounded(color, dp(c, 26).toFloat())
         stateListAnimator = null
         setOnClickListener { onClick() }
         layoutParams = lp(h = dp(c, 52), top = 10, c = c)
@@ -69,7 +69,7 @@ object Ui {
     /** Tonal (soft) button. */
     fun tonal(c: Context, s: String, onClick: () -> Unit) = Button(c).apply {
         text = s; isAllCaps = false; textSize = 14f; setTypeface(typeface, Typeface.BOLD)
-        setTextColor(primary); background = rounded(tonal, dp(c, 22).toFloat()); stateListAnimator = null
+        setTextColor(primary); background = glass(c, 22, tonal); stateListAnimator = null
         setOnClickListener { onClick() }
         layoutParams = lp(h = dp(c, 46), top = 8, c = c)
     }
@@ -82,9 +82,8 @@ object Ui {
 
     fun cardView(c: Context) = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        background = rounded(card, dp(c, 20).toFloat())
+        background = glass(c, 22)
         setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14))
-        elevation = if (dark) 0f else dp(c, 2).toFloat()
     }
 
     fun input(c: Context, hint: String, password: Boolean = false, number: Boolean = false) = EditText(c).apply {
@@ -95,7 +94,7 @@ object Ui {
             number -> InputType.TYPE_CLASS_NUMBER
             else -> InputType.TYPE_CLASS_TEXT
         }
-        background = rounded(field, dp(c, 16).toFloat())
+        background = glass(c, 16, field)
         setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14))
         layoutParams = lp(top = 10, c = c)
     }
@@ -105,6 +104,19 @@ object Ui {
         textSize = 18f; setTypeface(typeface, Typeface.BOLD); setTextColor(color); gravity = Gravity.CENTER
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint(color, 40)) }
         layoutParams = LinearLayout.LayoutParams(dp(c, 44), dp(c, 44))
+    }
+
+    /** Pick a device-type emoji from the name (best effort). */
+    fun deviceIcon(name: String): Pair<String, Int> {
+        val n = name.lowercase()
+        return when {
+            Regex("tv|bravia|roku|firestick|chromecast|تلفزيون").containsMatchIn(n) -> "\uD83D\uDCFA" to Color.parseColor("#FF9F5A")
+            Regex("laptop|desktop|pc|macbook|book|windows|dell|hp-|lenovo|لابتوب|كمبيوتر").containsMatchIn(n) -> "\uD83D\uDCBB" to Color.parseColor("#8E80FF")
+            Regex("ipad|tab|تابلت").containsMatchIn(n) -> "\uD83D\uDCDF" to Color.parseColor("#2FD0C8")
+            Regex("iphone|galaxy|redmi|xiaomi|oppo|vivo|huawei|android|phone|pixel|realme|samsung-sm|sm-|موبايل").containsMatchIn(n) -> "\uD83D\uDCF1" to Color.parseColor("#4F8BFF")
+            Regex("ps4|ps5|xbox|playstation|nintendo").containsMatchIn(n) -> "\uD83C\uDFAE" to Color.parseColor("#E36BFF")
+            else -> "\uD83C\uDF10" to Color.parseColor("#9A9EC4")
+        }
     }
 
     fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_LONG).show()

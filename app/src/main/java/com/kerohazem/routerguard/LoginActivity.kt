@@ -30,14 +30,12 @@ class LoginActivity : Activity() {
         // Hero header
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0B1B4D.toInt(), 0xFF1F4FD8.toInt(), 0xFF00A8E8.toInt())).apply {
-                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, Ui.dp(c, 36).toFloat(), Ui.dp(c, 36).toFloat(), Ui.dp(c, 36).toFloat(), Ui.dp(c, 36).toFloat())
-            }
-            setPadding(Ui.dp(c, 24), Ui.dp(c, 64), Ui.dp(c, 24), Ui.dp(c, 56))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF1D1A55.toInt(), Ui.bg)).apply { }
+            setPadding(Ui.dp(c, 24), Ui.dp(c, 56), Ui.dp(c, 24), Ui.dp(c, 28))
         }
-        hero.addView(ImageView(this).apply { setImageResource(R.drawable.logo); layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 92), Ui.dp(c, 92)) })
+        hero.addView(ImageView(this).apply { setImageResource(R.drawable.logo); layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 96), Ui.dp(c, 96)) })
         hero.addView(Ui.text(this, "Kero Router", 30f, true, 0xFFFFFFFF.toInt()).apply { gravity = Gravity.CENTER; setPadding(0, Ui.dp(c, 12), 0, 0) })
-        hero.addView(Ui.text(this, "تحكم كامل في الراوتر من موبايلك", 14f, color = 0xCCFFFFFF.toInt()).apply { gravity = Gravity.CENTER })
+        hero.addView(Ui.text(this, "تحكم كامل في شبكتك", 14f, color = Ui.grey).apply { gravity = Gravity.CENTER })
         root.addView(hero)
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 18), Ui.dp(c, 18), Ui.dp(c, 18), Ui.dp(c, 24)) }
