@@ -99,3 +99,53 @@ class ShrinkTest {
         assertTrue(Session.shrink("/?_type=menuView&_tag=a", "<script>x</script>BODY").startsWith("BODY"))
     }
 }
+
+class DN8245VTest {
+    private fun serve(pages: Map<String, Pair<Int, String>>): Pair<java.net.ServerSocket, String> {
+        val ss = java.net.ServerSocket(0)
+        Thread {
+            while (!ss.isClosed) {
+                val s = try { ss.accept() } catch (_: Exception) { break }
+                Thread {
+                    try {
+                        val input = s.getInputStream().bufferedReader()
+                        val requestLine = input.readLine() ?: ""
+                        val path = requestLine.split(" ").getOrNull(1) ?: "/"
+                        while (true) { val h = input.readLine(); if (h.isNullOrEmpty()) break }
+                        val (code, body) = pages[path] ?: (404 to "not found")
+                        val bytes = body.toByteArray()
+                        val out = s.getOutputStream()
+                        out.write("HTTP/1.1 $code X\r\nContent-Length: ${bytes.size}\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n".toByteArray())
+                        out.write(bytes); out.flush(); s.close()
+                    } catch (_: Exception) { }
+                }.start()
+            }
+        }.start()
+        return ss to "http://127.0.0.1:${ss.localPort}"
+    }
+
+    private val loginPage = """
+        <html><head><title>Huawei DN8245V-56</title></head>
+        <body><form action="/login.cgi" method="post">EchoLife Huawei Home Gateway</form></body></html>""".trimIndent()
+
+    @Test fun detectsDn8245vBeforeGenericHuaweiOnt() {
+        // The page says both "Huawei" and "login.cgi" (which the ONT adapter also matches),
+        // so this asserts the DN8245-specific adapter wins detection.
+        val (srv, base) = serve(mapOf("/" to (200 to loginPage)))
+        try {
+            val a = com.kerohazem.routerguard.adapters.Adapters.detect(com.kerohazem.routerguard.Http(base))
+            assertEquals("huawei_dn8245v", a.id)
+        } finally { srv.close() }
+    }
+
+    @Test fun clientsFallBackToMacScan() {
+        val dhcp = "<html><table><tr><td>Galaxy-A54</td><td>192.168.1.55</td><td>AA:BB:CC:DD:EE:55</td></tr></table></html>"
+        val (srv, base) = serve(mapOf("/" to (200 to loginPage), "/dhcp.asp" to (200 to dhcp)))
+        try {
+            val a = com.kerohazem.routerguard.adapters.DN8245VAdapter()
+            val clients = a.clients(com.kerohazem.routerguard.Http(base))
+            assertEquals(1, clients.size)
+            assertEquals("AA:BB:CC:DD:EE:55", clients[0].mac)
+        } finally { srv.close() }
+    }
+}
